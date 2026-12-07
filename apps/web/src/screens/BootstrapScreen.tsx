@@ -38,7 +38,7 @@ export function BootstrapScreen() {
 
   return (
     <div
-      className="flex min-h-[100dvh] flex-col bg-grouped text-label"
+      className="flex min-h-full flex-col bg-grouped text-label"
       style={{
         paddingTop: 'calc(var(--safe-top) + 32px)',
         paddingBottom: 'calc(var(--safe-bottom) + 32px)',

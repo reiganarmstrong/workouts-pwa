@@ -32,7 +32,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="relative flex h-[100dvh] w-full flex-col bg-grouped text-label"
+      className="relative flex h-full w-full flex-col bg-grouped text-label"
       style={
         {
           '--accessory-h': accessoryHeight,

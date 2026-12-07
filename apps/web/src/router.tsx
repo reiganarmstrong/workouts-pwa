@@ -26,7 +26,7 @@ function RootComponent() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-grouped text-subhead text-label-secondary">
+      <div className="flex min-h-full items-center justify-center bg-grouped text-subhead text-label-secondary">
         Loading Workouts…
       </div>
     );
@@ -34,7 +34,7 @@ function RootComponent() {
 
   if (error && !user) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 bg-grouped px-6 text-center">
+      <div className="flex min-h-full flex-col items-center justify-center gap-4 bg-grouped px-6 text-center">
         <p className="text-headline text-label">Unable to reach server</p>
         <p className="text-subhead text-label-secondary">{error}</p>
         <Button onClick={() => void refresh()}>Try again</Button>

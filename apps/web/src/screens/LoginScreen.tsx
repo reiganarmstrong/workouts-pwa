@@ -51,7 +51,7 @@ export function LoginScreen() {
 
   return (
     <div
-      className="flex min-h-[100dvh] flex-col justify-center bg-grouped text-label"
+      className="flex min-h-full flex-col justify-center bg-grouped text-label"
       style={{
         paddingTop: 'calc(var(--safe-top) + 24px)',
         paddingBottom: 'calc(var(--safe-bottom) + 24px)',

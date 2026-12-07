@@ -991,8 +991,11 @@ export function ActiveWorkoutSheet() {
     >
       {/* Translucent iOS Nav Bar */}
       <header
-        className="ios-bar-material ios-hairline-b shrink-0"
+        className="ios-hairline-b shrink-0"
         style={{
+          // Solid, not backdrop-filter: nothing scrolls under this bar, and WebKit
+          // renders backdrop-filter inside this full-screen fixed layer blurry on iOS.
+          backgroundColor: 'var(--bar-material)',
           paddingTop: 'var(--safe-top)',
           paddingLeft: 'calc(8px + var(--safe-left))',
           paddingRight: 'calc(12px + var(--safe-right))',
