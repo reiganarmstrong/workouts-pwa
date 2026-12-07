@@ -7,6 +7,7 @@ import {
   Dumbbell,
   FolderPlus,
   MoreHorizontal,
+  Play,
   Plus,
   RefreshCw,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { useMemo, useState } from 'react';
 import { LargeTitleScreen } from '@/components/layout/AppShell';
 import { FolderSheet } from '@/components/routines/FolderSheet';
 import { RoutineEditorSheet } from '@/components/routines/RoutineEditorSheet';
+import { useRoutineButtonPlacement } from '@/lib/ui-preferences';
 import { useActiveWorkout } from '@/components/workout/ActiveWorkoutContext';
 import { ActionSheet, type ActionSheetOption } from '@/components/ui/action-sheet';
 import { Button } from '@/components/ui/button';
@@ -56,6 +58,7 @@ type PendingWorkoutStart =
 
 export function WorkoutScreen() {
   const { user } = useAuth();
+  const routineButtonPlacement = useRoutineButtonPlacement();
   const syncStatus = useSyncStatus();
   const {
     activeWorkout,
@@ -304,23 +307,52 @@ export function WorkoutScreen() {
     <LargeTitleScreen
       title="Workout"
       trailing={
-        <button
-          type="button"
-          onClick={() => openNewRoutine(null)}
-          aria-label="New routine"
-          className="flex h-[44px] w-[44px] items-center justify-end text-tint active:opacity-60 cursor-pointer"
-        >
-          <Plus className="h-6 w-6" strokeWidth={2.2} />
-        </button>
+        routineButtonPlacement === 'title' ? (
+          <button
+            type="button"
+            onClick={() => openNewRoutine(null)}
+            aria-label="New routine"
+            className="flex h-[44px] w-[44px] items-center justify-end text-tint active:opacity-60 cursor-pointer"
+          >
+            <Plus className="h-6 w-6" strokeWidth={2.2} />
+          </button>
+        ) : undefined
       }
     >
-      {/* Prominent Quick-Start CTA */}
-      <div className="px-4 pt-2">
-        <Button fullWidth onClick={handleStartEmpty}>
-          <Plus className="h-5 w-5" />
-          Start empty workout
-        </Button>
-      </div>
+      {/* Primary actions; where "New routine" goes is a Settings → Appearance choice */}
+      {routineButtonPlacement === 'side' ? (
+        <div className="grid grid-cols-2 gap-2 px-4 pt-2">
+          <Button
+            onClick={handleStartEmpty}
+            aria-label="Start empty workout"
+            className="px-3 text-[15px]"
+          >
+            <Play className="h-4 w-4 shrink-0" fill="currentColor" />
+            Empty workout
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => openNewRoutine(null)}
+            className="px-3 text-[15px]"
+          >
+            <Plus className="h-5 w-5 shrink-0" />
+            New routine
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2 px-4 pt-2">
+          <Button fullWidth onClick={handleStartEmpty}>
+            <Plus className="h-5 w-5" />
+            Start empty workout
+          </Button>
+          {routineButtonPlacement === 'stacked' ? (
+            <Button fullWidth variant="secondary" onClick={() => openNewRoutine(null)}>
+              <Plus className="h-5 w-5" />
+              New routine
+            </Button>
+          ) : null}
+        </div>
+      )}
 
       {/* Sync status strip */}
       <div className="flex items-center justify-between px-4 pt-3 text-footnote text-label-secondary">
@@ -365,14 +397,26 @@ export function WorkoutScreen() {
       {/* Routines Section Header */}
       <div className="flex items-center justify-between px-4 pt-4 pb-1">
         <h2 className="text-title3 text-label">Routines</h2>
-        <button
-          type="button"
-          onClick={openNewFolder}
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-body text-tint active:opacity-60 cursor-pointer"
-        >
-          <FolderPlus className="h-4 w-4" />
-          <span>New folder</span>
-        </button>
+        <div className="flex items-center gap-4">
+          {routineButtonPlacement === 'section' ? (
+            <button
+              type="button"
+              onClick={() => openNewRoutine(null)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-body text-tint active:opacity-60 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New routine</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={openNewFolder}
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-body text-tint active:opacity-60 cursor-pointer"
+          >
+            <FolderPlus className="h-4 w-4" />
+            <span>New folder</span>
+          </button>
+        </div>
       </div>
 
       {/* Empty state */}
@@ -387,7 +431,7 @@ export function WorkoutScreen() {
           >
             <div className="text-headline text-label">No routines yet</div>
             <div className="text-subhead text-label-secondary">
-              Tap + to create your first routine, or organize templates into folders.
+              Create your first routine, or organize templates into folders.
             </div>
           </InsetRow>
         </InsetGroup>

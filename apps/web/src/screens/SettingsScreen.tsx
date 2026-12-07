@@ -19,7 +19,9 @@ import {
   Disc3,
   Download,
   Dumbbell,
+  ChevronsUpDown,
   FileJson,
+  LayoutGrid,
   Gauge,
   KeyRound,
   Link2,
@@ -65,6 +67,11 @@ import {
   type AnimationSpeed,
 } from '@/lib/motion';
 import { useTheme, type ThemePreference } from '@/lib/theme';
+import {
+  setRoutineButtonPlacement,
+  useRoutineButtonPlacement,
+  type RoutineButtonPlacement,
+} from '@/lib/ui-preferences';
 import { isWakeLockSupported, useWakeLockPreference } from '@/lib/use-wake-lock';
 import {
   formatWebAuthnError,
@@ -90,10 +97,18 @@ const REST_DURATION_OPTIONS: Array<{ label: string; seconds: number }> = [
 
 const PLATE_WEIGHT_FORMAT = { style: 'plain', decimals: 2 } as const;
 
+const ROUTINE_BUTTON_OPTIONS: Array<{ value: RoutineButtonPlacement; label: string }> = [
+  { value: 'side', label: 'Beside Start' },
+  { value: 'stacked', label: 'Below Start' },
+  { value: 'section', label: 'Routines header' },
+  { value: 'title', label: 'Title +' },
+];
+
 export function SettingsScreen() {
   const { user, logout } = useAuth();
   const { preference, setPreference } = useTheme();
   const [animationSpeed, setAnimationSpeedState] = useState<AnimationSpeed>(getAnimationSpeed);
+  const routineButtonPlacement = useRoutineButtonPlacement();
   const { preferences: workoutPrefs, updatePreferences } = useUserPreferences();
 
   const [barLbInput, setBarLbInput] = useState<string>(() =>
@@ -649,10 +664,42 @@ export function SettingsScreen() {
             />
           </div>
         </InsetRow>
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-blue">
+              <LayoutGrid className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+        >
+          <label className="flex min-h-[44px] items-center justify-between gap-3">
+            <span className="text-body text-label">New routine button</span>
+            {/* A native picker: iOS shows its own menu, and long labels fit. */}
+            <span className="relative flex min-w-0 items-center gap-1 text-body text-label-secondary">
+              <select
+                aria-label="New routine button"
+                value={routineButtonPlacement}
+                onChange={(event) =>
+                  setRoutineButtonPlacement(event.target.value as RoutineButtonPlacement)
+                }
+                className="absolute inset-0 cursor-pointer opacity-0"
+              >
+                {ROUTINE_BUTTON_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span className="truncate">
+                {ROUTINE_BUTTON_OPTIONS.find((option) => option.value === routineButtonPlacement)
+                  ?.label}
+              </span>
+              <ChevronsUpDown className="h-4 w-4 shrink-0" />
+            </span>
+          </label>
+        </InsetRow>
       </InsetGroup>
       <InsetGroupFooter>
-        Speeds up or slows down sheets, alerts and other transitions on this device. Off
-        makes them instant.
+        Saved on this device. New routine button sets where the Workout tab shows it.
       </InsetGroupFooter>
 
       <InsetGroupHeader>Rest timer notifications</InsetGroupHeader>

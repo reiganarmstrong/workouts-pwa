@@ -14,7 +14,7 @@ export const SPRING_EASE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
  * half the time, 0.5 in twice the time, 0 turns them off. CSS reads it through
  * --motion-scale (a duration multiplier); JS timings go through motionMs().
  */
-export const ANIMATION_SPEEDS = [0, 0.5, 0.75, 1, 1.5, 2] as const;
+export const ANIMATION_SPEEDS = [0, 0.5, 1, 1.5, 2] as const;
 export type AnimationSpeed = (typeof ANIMATION_SPEEDS)[number];
 
 const SPEED_STORAGE_KEY = 'workouts.animationSpeed';

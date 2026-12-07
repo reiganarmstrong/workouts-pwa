@@ -105,7 +105,7 @@ export function LargeTitleScreen({
     const el = scrollRef.current;
     if (!el) return;
     const onScroll = () => {
-      setScrolled(el.scrollTop > 38);
+      setScrolled(el.scrollTop > 40);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
@@ -113,9 +113,11 @@ export function LargeTitleScreen({
 
   return (
     <div className="relative flex h-full w-full flex-col bg-grouped">
+      {/* At rest this only covers the status bar; once the large title scrolls away
+          it grows into a 44pt bar with the inline title and the trailing buttons. */}
       <header
         className={cn(
-          'fixed inset-x-0 top-0 z-20 flex items-end transition-colors duration-150',
+          'fixed inset-x-0 top-0 z-20 overflow-hidden transition-[height,background-color] duration-150',
           scrolled ? 'ios-hairline-b' : null,
         )}
         style={{
@@ -125,23 +127,23 @@ export function LargeTitleScreen({
           backgroundColor: scrolled
             ? 'var(--bar-opaque)'
             : 'var(--system-grouped-background)',
-          height: 'calc(var(--safe-top) + var(--nav-h))',
+          height: scrolled ? 'calc(var(--safe-top) + var(--nav-h))' : 'var(--safe-top)',
           paddingTop: 'var(--safe-top)',
           paddingLeft: 'calc(16px + var(--safe-left))',
           paddingRight: 'calc(16px + var(--safe-right))',
         }}
       >
-        <div className="grid h-[44px] w-full grid-cols-[1fr_auto_1fr] items-center">
+        <div
+          className={cn(
+            'grid h-[44px] w-full grid-cols-[1fr_auto_1fr] items-center transition-opacity duration-150',
+            scrolled ? 'opacity-100' : 'opacity-0',
+          )}
+          inert={!scrolled}
+          aria-hidden={!scrolled || undefined}
+        >
           <div />
-          <span
-            className={cn(
-              'text-headline text-label transition-opacity duration-150',
-              scrolled ? 'opacity-100' : 'opacity-0 pointer-events-none',
-            )}
-          >
-            {title}
-          </span>
-          <div className="flex items-center justify-end">{trailing}</div>
+          <span className="text-headline text-label">{title}</span>
+          <div className="flex items-center justify-end">{scrolled ? trailing : null}</div>
         </div>
       </header>
 
@@ -149,14 +151,23 @@ export function LargeTitleScreen({
         ref={scrollRef}
         className="flex-1 overflow-y-auto overscroll-y-contain"
         style={{
-          paddingTop: 'calc(var(--safe-top) + var(--nav-h))',
+          paddingTop: 'calc(var(--safe-top) + 8px)',
           paddingBottom: 'calc(var(--tab-h) + var(--safe-bottom) + var(--accessory-h) + 24px)',
           paddingLeft: 'var(--safe-left)',
           paddingRight: 'var(--safe-right)',
         }}
       >
         <div className="mx-auto w-full max-w-[560px]">
-          <h1 className="px-4 pb-2 pt-1 text-large-title text-label">{title}</h1>
+          <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-1">
+            <h1 className="min-w-0 truncate text-large-title text-label">{title}</h1>
+            {/* The trailing buttons live here at rest and move to the bar once scrolled
+                (rendered in one place only). min-h keeps the row from jumping. */}
+            {trailing ? (
+              <div className="flex min-h-[44px] shrink-0 items-center">
+                {scrolled ? null : trailing}
+              </div>
+            ) : null}
+          </div>
           {children}
         </div>
       </main>
