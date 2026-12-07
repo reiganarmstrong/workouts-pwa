@@ -265,7 +265,7 @@ export function WorkoutScreen() {
         data-testid={`routine-card-${routine.id}`}
         className={cn('relative px-4 py-3', index > 0 && 'ios-hairline-t')}
       >
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => openEditRoutine(routine)}
@@ -281,7 +281,7 @@ export function WorkoutScreen() {
             </div>
           </button>
 
-          <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button
               variant="capsule"
               aria-label={`Start ${routine.name}`}
