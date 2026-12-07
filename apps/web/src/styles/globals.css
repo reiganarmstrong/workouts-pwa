@@ -270,10 +270,18 @@
      https://github.com/LivingSparks10/ios-pwa-status-bar-gap */
   @media (display-mode: standalone), (display-mode: fullscreen) {
     html,
-    body,
-    #root {
+    body {
       height: 100vh;
     }
+  }
+
+  /* The app itself is pinned to the visible screen. 100vh can be taller than what
+     iOS shows (it is with the default status bar), and with the document locked
+     the overflow would be cut off, hiding the bottom of every screen. */
+  #root {
+    position: fixed;
+    inset: 0;
+    height: auto;
   }
 
   html {
