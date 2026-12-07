@@ -1,6 +1,6 @@
+import { formatTimer } from '@workouts/shared';
 import { ChevronUp } from 'lucide-react';
 import {
-  formatElapsedClock,
   useActiveWorkout,
   useElapsedSeconds,
 } from './ActiveWorkoutContext';
@@ -40,7 +40,7 @@ export function MinimizedWorkoutBar() {
             {activeWorkout.name || 'Active workout'}
           </span>
           <span className="block text-footnote text-label-secondary tabular-nums">
-            {formatElapsedClock(elapsedSeconds)}
+            {formatTimer(elapsedSeconds)}
           </span>
         </span>
         <ChevronUp className="h-5 w-5 shrink-0 text-label-secondary" />

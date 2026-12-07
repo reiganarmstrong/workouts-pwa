@@ -132,8 +132,7 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
             aria-live="off"
             aria-label={`Rest timer ${formatTimer(remainingSeconds)} remaining`}
             data-testid="rest-timer-countdown"
-            style={{ fontFamily: 'var(--font-rounded)' }}
-            className="text-[30px] leading-[32px] font-bold tracking-[-0.5px] text-tint tabular-nums"
+            className="font-rounded text-[30px] leading-[32px] font-bold tracking-[-0.5px] text-tint tabular-nums"
           >
             {formatTimer(remainingSeconds)}
           </div>

@@ -34,33 +34,44 @@ interface PlateVisual {
   hasOutline?: boolean;
 }
 
-const LB_PLATE_VISUALS: Record<number, PlateVisual> = {
-  55: { color: '#E5332A', height: 104, thickness: 13 },
-  45: { color: '#1F6FEB', height: 104, thickness: 13 },
-  35: { color: '#F2C230', height: 92, thickness: 12 },
-  25: { color: '#2FA84F', height: 78, thickness: 10 },
-  10: { color: '#F4F4F4', height: 58, thickness: 8, hasOutline: true },
-  5: { color: '#3A3A3C', height: 46, thickness: 7 },
-  2.5: { color: '#B8B8BD', height: 38, thickness: 6 },
-};
+/**
+ * IWF calibrated plate colors (design system §2.4), one row per plate class with its kg and
+ * lb weights. Same in light and dark mode: they represent physical plates.
+ */
+const PLATE_TABLE: ReadonlyArray<{
+  kg: number;
+  lb: number;
+  color: string;
+  height: number;
+  thickness: Record<WeightUnit, number>;
+  hasOutline?: boolean;
+}> = [
+  { kg: 25, lb: 55, color: '#E5332A', height: 104, thickness: { kg: 13, lb: 13 } },
+  { kg: 20, lb: 45, color: '#1F6FEB', height: 104, thickness: { kg: 12, lb: 13 } },
+  { kg: 15, lb: 35, color: '#F2C230', height: 92, thickness: { kg: 11, lb: 12 } },
+  { kg: 10, lb: 25, color: '#2FA84F', height: 78, thickness: { kg: 9, lb: 10 } },
+  { kg: 5, lb: 10, color: '#F4F4F4', height: 58, thickness: { kg: 7, lb: 8 }, hasOutline: true },
+  { kg: 2.5, lb: 5, color: '#3A3A3C', height: 46, thickness: { kg: 6, lb: 7 } },
+  { kg: 1.25, lb: 2.5, color: '#B8B8BD', height: 38, thickness: { kg: 5, lb: 6 } },
+];
 
-const KG_PLATE_VISUALS: Record<number, PlateVisual> = {
-  25: { color: '#E5332A', height: 104, thickness: 13 },
-  20: { color: '#1F6FEB', height: 104, thickness: 12 },
-  15: { color: '#F2C230', height: 92, thickness: 11 },
-  10: { color: '#2FA84F', height: 78, thickness: 9 },
-  5: { color: '#F4F4F4', height: 58, thickness: 7, hasOutline: true },
-  2.5: { color: '#3A3A3C', height: 46, thickness: 6 },
-  1.25: { color: '#B8B8BD', height: 38, thickness: 5 },
-};
+/** Non-standard plate sizes are drawn in system gray, scaled by weight. */
+const OTHER_PLATE_COLOR = '#8E8E93';
 
 function getPlateVisual(weight: number, unit: WeightUnit): PlateVisual {
-  const map = unit === 'kg' ? KG_PLATE_VISUALS : LB_PLATE_VISUALS;
-  if (map[weight]) return map[weight]!;
+  const known = PLATE_TABLE.find((plate) => plate[unit] === weight);
+  if (known) {
+    return {
+      color: known.color,
+      height: known.height,
+      thickness: known.thickness[unit],
+      hasOutline: known.hasOutline,
+    };
+  }
   const maxRef = unit === 'kg' ? 25 : 45;
   const ratio = Math.max(0.35, Math.min(1, weight / maxRef));
   return {
-    color: '#8E8E93',
+    color: OTHER_PLATE_COLOR,
     height: Math.round(36 + ratio * 64),
     thickness: Math.round(5 + ratio * 7),
   };
@@ -242,8 +253,7 @@ export function PlateCalculatorSheet({
                 }
               }}
               onBlur={() => setRawTarget(formatWeight(targetWeight, PLATE_WEIGHT_FORMAT))}
-              style={{ fontFamily: 'var(--font-rounded)' }}
-              className="w-[156px] bg-transparent text-right text-[48px] leading-[56px] font-bold text-label tabular-nums focus:text-tint focus:outline-none"
+              className="font-rounded w-[156px] bg-transparent text-right text-[48px] leading-[56px] font-bold text-label tabular-nums focus:text-tint focus:outline-none"
             />
             <span className="min-w-[28px] text-title2 font-semibold text-label-secondary">
               {unit}

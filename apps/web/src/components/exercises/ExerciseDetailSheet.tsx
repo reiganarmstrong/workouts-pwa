@@ -252,8 +252,7 @@ export function ExerciseDetailSheet({
               <div className="px-4 pb-2" data-testid="chart-readout">
                 <div className="flex items-baseline gap-1.5">
                   <span
-                    className="text-[34px] leading-[41px] font-bold tracking-[0.37px] text-label tabular-nums"
-                    style={{ fontFamily: 'var(--font-rounded)' }}
+                    className="font-rounded text-[34px] leading-[41px] font-bold tracking-[0.37px] text-label tabular-nums"
                   >
                     {formatWeight(activeDatum.value)}
                   </span>

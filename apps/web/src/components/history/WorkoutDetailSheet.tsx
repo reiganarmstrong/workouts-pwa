@@ -31,6 +31,7 @@ import { InsetGroup, InsetGroupHeader, InsetRow } from '@/components/ui/grouped-
 import { Input } from '@/components/ui/input';
 import { Sheet } from '@/components/ui/sheet';
 import { cn } from '@/lib/cn';
+import { setTypeBadge } from '@/lib/set-type-badge';
 import { useWeightUnits } from '@/lib/units';
 import {
   createEmptyWorkoutSet,
@@ -418,23 +419,11 @@ export function WorkoutDetailSheet({
                   {/* Sets */}
                   <div className="divide-y divide-separator/40">
                     {item.sets.map((set, setIndex) => {
-                      const badgeText =
-                        set.setType === 'normal'
-                          ? String(++normalCounter)
-                          : set.setType === 'warmup'
-                            ? 'W'
-                            : set.setType === 'failure'
-                              ? 'F'
-                              : 'D';
-
-                      const badgeColorClass =
-                        set.setType === 'warmup'
-                          ? 'text-set-warmup bg-[color-mix(in_srgb,var(--set-warmup)_16%,transparent)]'
-                          : set.setType === 'failure'
-                            ? 'text-set-failure bg-[color-mix(in_srgb,var(--set-failure)_16%,transparent)]'
-                            : set.setType === 'drop'
-                              ? 'text-set-drop bg-[color-mix(in_srgb,var(--set-drop)_16%,transparent)]'
-                              : 'text-label bg-fill-tertiary';
+                      if (set.setType === 'normal') normalCounter += 1;
+                      const { text: badgeText, className: badgeColorClass } = setTypeBadge(
+                        set.setType,
+                        normalCounter,
+                      );
 
                       const setPRs = !isEditing ? (prBySetId[set.id] ?? []) : [];
 

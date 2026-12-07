@@ -1,4 +1,5 @@
 import {
+  formatTimer,
   PERSONAL_RECORD_LABELS,
   SET_TYPE_LABELS,
   detectLiveSetPRs,
@@ -43,6 +44,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { unlockAudioContext } from '@/lib/web-audio';
 import { useWeightUnits } from '@/lib/units';
+import { setTypeBadge } from '@/lib/set-type-badge';
 import { useUserPreferences } from '@/sync/preferences-repo';
 import {
   cleanupOrphanWorkoutSupersets,
@@ -54,7 +56,6 @@ import {
   updateActiveWorkout,
 } from '@/sync/workout-repo';
 import {
-  formatElapsedClock,
   useActiveWorkout,
   useElapsedSeconds,
 } from './ActiveWorkoutContext';
@@ -684,23 +685,11 @@ export function ActiveWorkoutSheet() {
         {/* Set rows */}
         <div className="space-y-0.5">
           {item.sets.map((set, setIndex) => {
-            const badgeText =
-              set.setType === 'normal'
-                ? String(++normalCounter)
-                : set.setType === 'warmup'
-                  ? 'W'
-                  : set.setType === 'failure'
-                    ? 'F'
-                    : 'D';
-
-            const badgeColorClass =
-              set.setType === 'warmup'
-                ? 'text-set-warmup bg-[color-mix(in_srgb,var(--set-warmup)_16%,transparent)]'
-                : set.setType === 'failure'
-                  ? 'text-set-failure bg-[color-mix(in_srgb,var(--set-failure)_16%,transparent)]'
-                  : set.setType === 'drop'
-                    ? 'text-set-drop bg-[color-mix(in_srgb,var(--set-drop)_16%,transparent)]'
-                    : 'text-label bg-fill-tertiary';
+            if (set.setType === 'normal') normalCounter += 1;
+            const { text: badgeText, className: badgeColorClass } = setTypeBadge(
+              set.setType,
+              normalCounter,
+            );
 
             const prevSet = prevSets[setIndex];
             const prevLabel = formatSet(prevSet, trackingType, { style: 'compact' });
@@ -1070,7 +1059,7 @@ export function ActiveWorkoutSheet() {
               data-testid="active-workout-elapsed"
               className="text-caption1 text-label-secondary tabular-nums"
             >
-              {formatElapsedClock(elapsedSeconds)}
+              {formatTimer(elapsedSeconds)}
             </div>
           </div>
 
@@ -1114,7 +1103,7 @@ export function ActiveWorkoutSheet() {
             />
             <div className="mt-1 flex items-center gap-1.5 text-subhead text-label-secondary tabular-nums">
               <Clock className="h-4 w-4" />
-              <span>{formatElapsedClock(elapsedSeconds)}</span>
+              <span>{formatTimer(elapsedSeconds)}</span>
               {totalSetCount > 0 ? (
                 <span>
                   · {completedSetCount}/{totalSetCount} sets
@@ -1285,9 +1274,8 @@ export function ActiveWorkoutSheet() {
                     }
                     setRpeTarget(null);
                   }}
-                  style={{ fontFamily: 'var(--font-rounded)' }}
                   className={cn(
-                    'flex min-h-[48px] items-center justify-center rounded-[10px] text-headline tabular-nums transition-colors cursor-pointer',
+                    'font-rounded flex min-h-[48px] items-center justify-center rounded-[10px] text-headline tabular-nums transition-colors cursor-pointer',
                     selected
                       ? 'bg-rpe text-white'
                       : 'bg-grouped-cell text-label active:bg-fill',
@@ -1336,7 +1324,7 @@ export function ActiveWorkoutSheet() {
               <p className="mt-1 text-footnote text-label-secondary tabular-nums">
                 {completedSetCount} of {totalSetCount}{' '}
                 {totalSetCount === 1 ? 'set' : 'sets'} completed ·{' '}
-                {formatElapsedClock(elapsedSeconds)}
+                {formatTimer(elapsedSeconds)}
               </p>
 
               {sourceRoutine && routineChanged ? (

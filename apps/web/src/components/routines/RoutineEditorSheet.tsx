@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { InsetGroup, InsetGroupHeader, InsetRow } from '@/components/ui/grouped-list';
 import { Sheet } from '@/components/ui/sheet';
 import { cn } from '@/lib/cn';
+import { setTypeBadge } from '@/lib/set-type-badge';
 import { createRoutine, deleteRoutine, updateRoutine } from '@/sync/routine-repo';
 
 const REST_TIMER_OPTIONS: Array<{ label: string; seconds: number | null }> = [
@@ -591,14 +592,7 @@ export function RoutineEditorSheet({
                                   if (set.setType === 'normal') {
                                     normalSetCounter += 1;
                                   }
-                                  const badgeText =
-                                    set.setType === 'warmup'
-                                      ? 'W'
-                                      : set.setType === 'failure'
-                                        ? 'F'
-                                        : set.setType === 'drop'
-                                          ? 'D'
-                                          : String(normalSetCounter);
+                                  const badge = setTypeBadge(set.setType, normalSetCounter);
 
                                   return (
                                     <div
@@ -616,17 +610,10 @@ export function RoutineEditorSheet({
                                         aria-label={`Set ${setIdx + 1} type ${SET_TYPE_LABELS[set.setType]} for ${exerciseName}`}
                                         className={cn(
                                           'mx-auto flex h-[30px] w-[32px] items-center justify-center rounded-[8px] text-subhead font-semibold tabular-nums cursor-pointer',
-                                          set.setType === 'warmup' &&
-                                            'text-set-warmup bg-[color-mix(in_srgb,var(--set-warmup)_16%,transparent)]',
-                                          set.setType === 'failure' &&
-                                            'text-set-failure bg-[color-mix(in_srgb,var(--set-failure)_16%,transparent)]',
-                                          set.setType === 'drop' &&
-                                            'text-set-drop bg-[color-mix(in_srgb,var(--set-drop)_16%,transparent)]',
-                                          set.setType === 'normal' &&
-                                            'bg-fill-tertiary text-label',
+                                          badge.className,
                                         )}
                                       >
-                                        {badgeText}
+                                        {badge.text}
                                       </button>
 
                                       {isDurationOnly ? (
