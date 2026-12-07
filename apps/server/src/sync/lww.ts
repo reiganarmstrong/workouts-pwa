@@ -1,6 +1,6 @@
 import type { SyncMutation, SyncMutationResult } from '@workouts/shared';
 import { eq } from 'drizzle-orm';
-import { exercises, routineFolders, routines, workouts } from '../db/schema.js';
+import type { exercises, routineFolders, routines, workouts } from '../db/schema.js';
 import type { DbOrTx } from './exercises-handler.js';
 
 /** Tables synced with Last-Write-Wins and sticky soft-delete tombstones. */

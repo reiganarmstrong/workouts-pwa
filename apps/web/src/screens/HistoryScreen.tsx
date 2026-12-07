@@ -2,7 +2,6 @@ import {
   computeWorkoutStats,
   detectPersonalRecords,
   type Exercise,
-  type WeightUnit,
   type Workout,
   type WorkoutSet,
   formatDuration,
