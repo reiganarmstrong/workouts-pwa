@@ -1,0 +1,65 @@
+import type {
+  SyncChanges,
+  SyncEntityType,
+  SyncMutation,
+  SyncMutationResult,
+  SyncPullResponse,
+  SyncPushRequest,
+} from '@workouts/shared';
+import type { Database } from '../db/client.js';
+import {
+  applyExerciseMutation,
+  pullExerciseChanges,
+  type DbOrTx,
+} from './exercises-handler.js';
+
+export interface SyncEntityHandler {
+  entityType: SyncEntityType;
+  applyMutation: (
+    tx: DbOrTx,
+    userId: string,
+    mutation: SyncMutation,
+    serverNow: Date,
+  ) => Promise<SyncMutationResult>;
+}
+
+/**
+ * Registry of sync entity handlers.
+ * Tickets 05-09 can register additional entity types here (folders, routines, workouts, etc.)
+ * without modifying the transaction/cursor orchestration loop.
+ */
+const ENTITY_HANDLERS: Record<SyncEntityType, SyncEntityHandler> = {
+  exercise: {
+    entityType: 'exercise',
+    applyMutation: applyExerciseMutation,
+  },
+};
+
+export async function processSyncRequest(
+  db: Database,
+  userId: string,
+  request: SyncPushRequest,
+  serverNow: Date,
+): Promise<SyncPullResponse> {
+  const since = request.lastSyncedAt ? new Date(request.lastSyncedAt) : null;
+
+  return db.transaction(async (tx) => {
+    const results: SyncMutationResult[] = [];
+
+    for (const mutation of request.mutations) {
+      const handler = ENTITY_HANDLERS[mutation.entityType];
+      const result = await handler.applyMutation(tx, userId, mutation, serverNow);
+      results.push(result);
+    }
+
+    const changes: SyncChanges = {
+      exercises: await pullExerciseChanges(tx, userId, since),
+    };
+
+    return {
+      serverTime: serverNow.toISOString(),
+      results,
+      changes,
+    };
+  });
+}

@@ -1,4 +1,10 @@
-import { pgTable, text, timestamp, uuid, index } from 'drizzle-orm/pg-core';
+import type {
+  EquipmentCategory,
+  ExerciseTrackingType,
+  MuscleGroup,
+  WeightUnit,
+} from '@workouts/shared';
+import { boolean, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -42,6 +48,31 @@ export const invites = pgTable(
   (table) => [index('invites_created_by_idx').on(table.createdByUserId)],
 );
 
+export const exercises = pgTable(
+  'exercises',
+  {
+    id: uuid('id').primaryKey(),
+    slug: text('slug').unique(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    muscleGroup: text('muscle_group').$type<MuscleGroup>().notNull(),
+    equipment: text('equipment').$type<EquipmentCategory>().notNull(),
+    trackingType: text('tracking_type').$type<ExerciseTrackingType>().notNull(),
+    unitOverride: text('unit_override').$type<WeightUnit>(),
+    notes: text('notes'),
+    isBuiltIn: boolean('is_built_in').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('exercises_user_id_idx').on(table.userId),
+    index('exercises_synced_at_idx').on(table.syncedAt),
+    index('exercises_user_synced_idx').on(table.userId, table.syncedAt),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
+export type ExerciseRow = typeof exercises.$inferSelect;

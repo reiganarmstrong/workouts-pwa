@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { createDatabase } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
+import { seedBuiltInExercises } from './db/seed-exercises.js';
 
 const databaseUrl =
   process.env.DATABASE_URL ?? 'postgres://workouts:workouts@127.0.0.1:5432/workouts';
@@ -21,6 +22,7 @@ const staticDir = process.env.STATIC_DIR ?? defaultStaticDir;
 const conn = createDatabase(databaseUrl);
 
 await runMigrations(conn.db);
+await seedBuiltInExercises(conn.db);
 
 const app = createApp({
   db: conn.db,

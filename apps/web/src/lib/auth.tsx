@@ -12,7 +12,36 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { clearLocalDatabase } from '@/db/workouts-db';
 import { api } from './api';
+
+const CACHED_USER_KEY = 'workouts.cachedUser';
+
+function readCachedUser(): User | null {
+  try {
+    const raw = window.localStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as User;
+    if (parsed && typeof parsed.id === 'string' && typeof parsed.username === 'string') {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(user: User | null): void {
+  try {
+    if (user) {
+      window.localStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+    } else {
+      window.localStorage.removeItem(CACHED_USER_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -30,10 +59,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [cachedInitial] = useState<User | null>(() =>
+    typeof window !== 'undefined' ? readCachedUser() : null,
+  );
+  const [user, setUser] = useState<User | null>(cachedInitial);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [bootstrapSecretRequired, setBootstrapSecretRequired] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(cachedInitial === null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -41,10 +73,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null);
       const status = await api.getAuthStatus();
       setUser(status.user);
+      writeCachedUser(status.user);
       setNeedsBootstrap(status.needsBootstrap);
       setBootstrapSecretRequired(status.bootstrapSecretRequired);
+      if (!status.user) {
+        await clearLocalDatabase();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to connect to server');
+      const cached = readCachedUser();
+      if (cached) {
+        // Offline boot: keep cached authenticated user so local IndexedDB remains accessible
+        setUser(cached);
+        setError(null);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to connect to server');
+      }
     } finally {
       setLoading(false);
     }
@@ -57,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const bootstrap = useCallback(async (payload: BootstrapRequest) => {
     const res = await api.bootstrap(payload);
     setUser(res.user);
+    writeCachedUser(res.user);
     setNeedsBootstrap(false);
     return res.user;
   }, []);
@@ -64,19 +108,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (payload: LoginRequest) => {
     const res = await api.login(payload);
     setUser(res.user);
+    writeCachedUser(res.user);
     return res.user;
   }, []);
 
   const register = useCallback(async (payload: RegisterRequest) => {
     const res = await api.register(payload);
     setUser(res.user);
+    writeCachedUser(res.user);
     setNeedsBootstrap(false);
     return res.user;
   }, []);
 
   const logout = useCallback(async () => {
-    await api.logout();
-    setUser(null);
+    try {
+      await api.logout();
+    } finally {
+      writeCachedUser(null);
+      await clearLocalDatabase();
+      setUser(null);
+    }
   }, []);
 
   return (

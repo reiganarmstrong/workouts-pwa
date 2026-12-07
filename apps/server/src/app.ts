@@ -6,6 +6,7 @@ import {
   createInviteRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
+  syncPushRequestSchema,
 } from '@workouts/shared';
 import { count, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -27,6 +28,8 @@ import {
 import type { Database } from './db/client.js';
 import { invites, users } from './db/schema.js';
 import { jsonError } from './http/errors.js';
+import { processSyncRequest } from './sync/engine.js';
+import { listActiveExercises } from './sync/exercises-handler.js';
 
 const BOOTSTRAP_LOCK_ID = 48291041;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -384,6 +387,40 @@ export function createApp(config: AppConfig): Hono {
       status,
       expiresAt: row.expiresAt.toISOString(),
     });
+  });
+
+  app.post('/api/sync', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = syncPushRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        c,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid sync payload',
+        parsed.error.flatten(),
+      );
+    }
+
+    const response = await processSyncRequest(config.db, user.id, parsed.data, now);
+    return c.json(response, 200);
+  });
+
+  app.get('/api/exercises', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const exerciseList = await listActiveExercises(config.db, user.id);
+    return c.json({ exercises: exerciseList }, 200);
   });
 
   if (config.staticDir && fs.existsSync(config.staticDir)) {

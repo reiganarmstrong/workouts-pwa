@@ -3,11 +3,14 @@ import type {
   AuthUserResponse,
   BootstrapRequest,
   CreateInviteRequest,
+  ExercisesListResponse,
   InviteListResponse,
   InviteResponse,
   InviteValidationResponse,
   LoginRequest,
   RegisterRequest,
+  SyncPullResponse,
+  SyncPushRequest,
 } from '@workouts/shared';
 
 export class ApiClientError extends Error {
@@ -101,5 +104,16 @@ export const api = {
 
   validateInvite(token: string): Promise<InviteValidationResponse> {
     return requestJson<InviteValidationResponse>(`/api/invites/${encodeURIComponent(token)}`);
+  },
+
+  sync(payload: SyncPushRequest): Promise<SyncPullResponse> {
+    return requestJson<SyncPullResponse>('/api/sync', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getExercises(): Promise<ExercisesListResponse> {
+    return requestJson<ExercisesListResponse>('/api/exercises');
   },
 };
