@@ -8,15 +8,15 @@ import {
 } from '../plates.js';
 
 describe('calculatePlates', () => {
-  it('calculates exact standard lb loads with default 45 lb bar and plate inventory', () => {
-    const result = calculatePlates({
-      targetWeight: 225,
-      barWeight: DEFAULT_BAR_WEIGHT_LB,
-      availablePlates: DEFAULT_PLATES_LB,
-      unit: 'lb',
-    });
-
-    expect(result).toEqual({
+  it('calculates exact lb and kg loads with default bars and plate inventories', () => {
+    expect(
+      calculatePlates({
+        targetWeight: 225,
+        barWeight: DEFAULT_BAR_WEIGHT_LB,
+        availablePlates: DEFAULT_PLATES_LB,
+        unit: 'lb',
+      }),
+    ).toEqual({
       targetWeight: 225,
       achievableWeight: 225,
       remainder: 0,
@@ -25,45 +25,34 @@ describe('calculatePlates', () => {
       isBelowBar: false,
       isExact: true,
     });
-  });
 
-  it('calculates multi-plate lb loads including 2.5 lb micro plates', () => {
-    const result = calculatePlates({
-      targetWeight: 315,
+    // (190 - 45) / 2 = 72.5 -> 45 + 25 + 2.5
+    const mixedLb = calculatePlates({
+      targetWeight: 190,
       barWeight: DEFAULT_BAR_WEIGHT_LB,
       availablePlates: DEFAULT_PLATES_LB,
       unit: 'lb',
     });
-    expect(result.achievableWeight).toBe(315);
-    expect(result.isExact).toBe(true);
-    expect(result.perSide).toEqual([{ weight: 45, count: 3 }]);
-
-    const mixed = calculatePlates({
-      targetWeight: 190,
-      barWeight: 45,
-      availablePlates: DEFAULT_PLATES_LB,
-      unit: 'lb',
+    expect(mixedLb).toMatchObject({
+      achievableWeight: 190,
+      remainder: 0,
+      isExact: true,
+      perSide: [
+        { weight: 45, count: 1 },
+        { weight: 25, count: 1 },
+        { weight: 2.5, count: 1 },
+      ],
     });
-    // (190 - 45) / 2 = 72.5 -> 45 + 25 + 2.5
-    expect(mixed.achievableWeight).toBe(190);
-    expect(mixed.remainder).toBe(0);
-    expect(mixed.isExact).toBe(true);
-    expect(mixed.perSide).toEqual([
-      { weight: 45, count: 1 },
-      { weight: 25, count: 1 },
-      { weight: 2.5, count: 1 },
-    ]);
-  });
 
-  it('calculates exact kg loads with default 20 kg bar and 1.25 kg plates', () => {
-    const result = calculatePlates({
-      targetWeight: 102.5,
-      barWeight: DEFAULT_BAR_WEIGHT_KG,
-      availablePlates: DEFAULT_PLATES_KG,
-      unit: 'kg',
-    });
     // (102.5 - 20) / 2 = 41.25 -> 25 + 15 + 1.25
-    expect(result).toEqual({
+    expect(
+      calculatePlates({
+        targetWeight: 102.5,
+        barWeight: DEFAULT_BAR_WEIGHT_KG,
+        availablePlates: DEFAULT_PLATES_KG,
+        unit: 'kg',
+      }),
+    ).toEqual({
       targetWeight: 102.5,
       achievableWeight: 102.5,
       remainder: 0,

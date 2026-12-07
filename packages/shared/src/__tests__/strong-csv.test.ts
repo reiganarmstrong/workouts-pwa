@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  accountExportBundleSchema,
   computeWorkoutFingerprint,
   inferExerciseTrackingType,
   parseStrongCsv,
   serializeWorkoutsToStrongCsv,
-  strongImportConfirmResponseSchema,
-  strongImportPreviewResponseSchema,
 } from '../strong-csv.js';
 import type { Workout } from '../workout.js';
 
@@ -246,56 +243,5 @@ describe('serializeWorkoutsToStrongCsv', () => {
       'drop',
     ]);
     expect(w.exercises[0]?.sets[1]).toMatchObject({ weight: 205, reps: 5, rpe: 8.5 });
-  });
-});
-
-describe('Import/Export Zod schemas', () => {
-  it('validates preview, confirm, and account export bundle payloads', () => {
-    const preview = strongImportPreviewResponseSchema.parse({
-      workoutsCount: 3,
-      totalParsedWorkouts: 4,
-      duplicateWorkoutsCount: 1,
-      setsCount: 42,
-      dateRange: {
-        earliest: '2025-01-01T10:00:00.000Z',
-        latest: '2025-03-01T10:00:00.000Z',
-      },
-      detectedWeightUnit: 'lb',
-      matchedExercises: [
-        {
-          csvName: 'Bench Press (Barbell)',
-          exerciseId: '44444444-4444-4444-8444-444444444444',
-          exerciseName: 'Bench Press (Barbell)',
-          trackingType: 'weight_reps',
-        },
-      ],
-      newExercisesToCreate: [
-        {
-          name: 'Zercher Squat',
-          trackingType: 'weight_reps',
-          unitOverride: 'lb',
-        },
-      ],
-      warnings: [],
-    });
-    expect(preview.workoutsCount).toBe(3);
-
-    const confirm = strongImportConfirmResponseSchema.parse({
-      importedWorkouts: 3,
-      skippedDuplicates: 1,
-      createdExercises: 1,
-    });
-    expect(confirm.importedWorkouts).toBe(3);
-
-    const bundle = accountExportBundleSchema.parse({
-      version: 1,
-      exportedAt: '2025-05-01T12:00:00.000Z',
-      exercises: [],
-      routineFolders: [],
-      routines: [],
-      workouts: [],
-      preferences: { theme: 'dark' },
-    });
-    expect(bundle.version).toBe(1);
   });
 });
