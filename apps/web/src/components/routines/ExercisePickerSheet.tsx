@@ -66,6 +66,7 @@ export function ExercisePickerSheet({
 
   return (
     <Sheet
+      detent="large"
       open={open}
       onClose={handleClose}
       title="Add exercise"

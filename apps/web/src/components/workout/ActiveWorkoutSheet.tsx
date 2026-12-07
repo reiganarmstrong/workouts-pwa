@@ -566,10 +566,12 @@ export function ActiveWorkoutSheet() {
 
     let normalCounter = 0;
 
+    // Set (40) · Previous (flex) · lb/kg (68) · Reps (56) · RPE (40) · ✓ (44), 6pt gaps (§5.1).
+    // Duration-only exercises have a single Time column in the lb/kg slot.
     const gridColsClass =
       trackingType === 'duration'
-        ? 'grid-cols-[36px_1fr_76px_36px_40px]'
-        : 'grid-cols-[36px_1fr_82px_52px_36px_40px]';
+        ? 'grid-cols-[40px_minmax(0,1fr)_68px_40px_44px]'
+        : 'grid-cols-[40px_minmax(0,1fr)_68px_56px_40px_44px]';
 
     const heaviestPlannedWeight = item.sets.reduce<number | null>((max, s) => {
       if (s.weight === null) return max;
@@ -755,7 +757,7 @@ export function ActiveWorkoutSheet() {
                   type="button"
                   aria-label={`Set ${setIndex + 1} type: ${SET_TYPE_LABELS[set.setType]}`}
                   onClick={() => setSetTypeTarget({ exerciseItemId: item.id, setId: set.id })}
-                  className="flex h-[44px] w-[40px] items-center justify-center cursor-pointer"
+                  className="flex h-[44px] w-full items-center justify-center cursor-pointer"
                 >
                   <span
                     className={cn(
@@ -819,7 +821,7 @@ export function ActiveWorkoutSheet() {
                             applyTo: { exerciseItemId: item.id, setId: set.id },
                           })
                         }
-                        className="absolute right-0.5 flex h-[36px] w-[24px] items-center justify-center rounded-[6px] text-label-tertiary active:bg-fill active:text-tint hover:text-tint cursor-pointer"
+                        className="absolute right-0.5 flex h-[36px] w-[24px] items-center justify-center rounded-[6px] text-label-tertiary active:bg-fill active:text-tint hover:text-tint cursor-pointer after:absolute after:-inset-y-1 after:-left-3 after:-right-2 after:content-['']"
                       >
                         <Disc3 className="h-3.5 w-3.5" />
                       </button>
@@ -943,7 +945,7 @@ export function ActiveWorkoutSheet() {
                     })
                   }
                   className={cn(
-                    'flex h-[44px] w-[40px] items-center justify-center text-subhead font-semibold tabular-nums active:opacity-60 cursor-pointer',
+                    'flex h-[44px] w-full items-center justify-center text-subhead font-semibold tabular-nums active:opacity-60 cursor-pointer',
                     set.rpe !== null ? 'text-rpe' : 'text-label-tertiary',
                   )}
                 >
@@ -956,7 +958,7 @@ export function ActiveWorkoutSheet() {
                   aria-pressed={set.isCompleted}
                   aria-label={`Complete set ${setIndex + 1}`}
                   onClick={() => handleToggleComplete(item, index, set, prevSet)}
-                  className="flex h-[44px] w-[44px] items-center justify-center cursor-pointer"
+                  className="flex h-[44px] w-full items-center justify-center cursor-pointer"
                 >
                   <span
                     className={cn(
@@ -1062,7 +1064,7 @@ export function ActiveWorkoutSheet() {
 
           <div className="min-w-0 text-center">
             <div className="truncate text-headline text-label">
-              {activeWorkout.name || 'Active Workout'}
+              {activeWorkout.name || 'Active workout'}
             </div>
             <div
               data-testid="active-workout-elapsed"
@@ -1079,7 +1081,7 @@ export function ActiveWorkoutSheet() {
                 setUpdateRoutineChecked(true);
                 setFinishConfirmOpen(true);
               }}
-              className="min-h-[34px] rounded-full bg-ios-green px-3.5 text-subhead font-semibold text-white active:opacity-75 cursor-pointer"
+              className="relative min-h-[34px] rounded-full bg-ios-green px-3.5 text-subhead font-semibold text-white active:opacity-75 cursor-pointer after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-['']"
             >
               Finish
             </button>

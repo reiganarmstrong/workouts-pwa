@@ -180,59 +180,63 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 
-  /* iOS Dynamic Type scale (Large default) */
-  --text-large-title: 34px;
-  --text-large-title--line-height: 41px;
+  /* Spacing stays on the 4pt grid regardless of the user's text size. */
+  --spacing: 4px;
+
+  /* iOS Dynamic Type scale (Large default). Sizes are rem against a 17px root (Body), so iOS
+     text-size settings scale all text via `font: -apple-system-body` on html. */
+  --text-large-title: 2rem; /* 34px at the default size */
+  --text-large-title--line-height: 2.4118rem; /* 41px at the default size */
   --text-large-title--letter-spacing: 0.37px;
   --text-large-title--font-weight: 700;
 
-  --text-title1: 28px;
-  --text-title1--line-height: 34px;
+  --text-title1: 1.6471rem; /* 28px at the default size */
+  --text-title1--line-height: 2rem; /* 34px at the default size */
   --text-title1--letter-spacing: 0.36px;
   --text-title1--font-weight: 700;
 
-  --text-title2: 22px;
-  --text-title2--line-height: 28px;
+  --text-title2: 1.2941rem; /* 22px at the default size */
+  --text-title2--line-height: 1.6471rem; /* 28px at the default size */
   --text-title2--letter-spacing: 0.35px;
   --text-title2--font-weight: 700;
 
-  --text-title3: 20px;
-  --text-title3--line-height: 25px;
+  --text-title3: 1.1765rem; /* 20px at the default size */
+  --text-title3--line-height: 1.4706rem; /* 25px at the default size */
   --text-title3--letter-spacing: 0.38px;
   --text-title3--font-weight: 600;
 
-  --text-headline: 17px;
-  --text-headline--line-height: 22px;
+  --text-headline: 1rem; /* 17px at the default size */
+  --text-headline--line-height: 1.2941rem; /* 22px at the default size */
   --text-headline--letter-spacing: -0.43px;
   --text-headline--font-weight: 600;
 
-  --text-body: 17px;
-  --text-body--line-height: 22px;
+  --text-body: 1rem; /* 17px at the default size */
+  --text-body--line-height: 1.2941rem; /* 22px at the default size */
   --text-body--letter-spacing: -0.43px;
   --text-body--font-weight: 400;
 
-  --text-callout: 16px;
-  --text-callout--line-height: 21px;
+  --text-callout: 0.9412rem; /* 16px at the default size */
+  --text-callout--line-height: 1.2353rem; /* 21px at the default size */
   --text-callout--letter-spacing: -0.31px;
   --text-callout--font-weight: 400;
 
-  --text-subhead: 15px;
-  --text-subhead--line-height: 20px;
+  --text-subhead: 0.8824rem; /* 15px at the default size */
+  --text-subhead--line-height: 1.1765rem; /* 20px at the default size */
   --text-subhead--letter-spacing: -0.23px;
   --text-subhead--font-weight: 400;
 
-  --text-footnote: 13px;
-  --text-footnote--line-height: 18px;
+  --text-footnote: 0.7647rem; /* 13px at the default size */
+  --text-footnote--line-height: 1.0588rem; /* 18px at the default size */
   --text-footnote--letter-spacing: -0.08px;
   --text-footnote--font-weight: 400;
 
-  --text-caption1: 12px;
-  --text-caption1--line-height: 16px;
-  --text-caption1--letter-spacing: 0px;
+  --text-caption1: 0.7059rem; /* 12px at the default size */
+  --text-caption1--line-height: 0.9412rem; /* 16px at the default size */
+  --text-caption1--letter-spacing: 0rem; /* 0px at the default size */
   --text-caption1--font-weight: 400;
 
-  --text-caption2: 11px;
-  --text-caption2--line-height: 13px;
+  --text-caption2: 0.6471rem; /* 11px at the default size */
+  --text-caption2--line-height: 0.7647rem; /* 13px at the default size */
   --text-caption2--letter-spacing: 0.06px;
   --text-caption2--font-weight: 400;
 }
@@ -250,6 +254,19 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     -webkit-font-smoothing: antialiased;
+  }
+
+  html {
+    font-size: 17px;
+  }
+
+  /* Respect the iOS text size setting (Dynamic Type): at the default "Large" size this is 17px. */
+  @supports (font: -apple-system-body) {
+    html {
+      font: -apple-system-body;
+      font-family: var(--font-sans);
+      line-height: 1.5;
+    }
   }
 
   :focus-visible {
@@ -276,4 +293,44 @@
 
 .ios-hairline-t {
   box-shadow: inset 0 0.5px 0 0 var(--separator);
+}
+
+/* Sheet present/dismiss motion (design system §4.6) */
+@keyframes sheet-present {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes scrim-present {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-present {
+  /* backwards, not both: once presented, the inline drag transform must win */
+  animation: sheet-present 420ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+
+.scrim-present {
+  animation: scrim-present 420ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+/* Reduced motion (§4.6, §7): present, dismiss, push and pop happen instantly. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

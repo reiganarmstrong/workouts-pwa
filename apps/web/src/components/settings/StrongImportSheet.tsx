@@ -167,6 +167,7 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
 
   return (
     <Sheet
+      detent="large"
       open={open}
       onClose={handleClose}
       title="Import from Strong"
