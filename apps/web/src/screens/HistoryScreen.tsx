@@ -5,17 +5,15 @@ import {
   type WeightUnit,
   type Workout,
   type WorkoutSet,
+  formatDuration,
+  formatSet,
+  formatWeight,
 } from '@workouts/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Clock, Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExerciseDetailSheet } from '@/components/exercises/ExerciseDetailSheet';
-import {
-  PrBadge,
-  formatDurationClock,
-  formatDurationSummary,
-  formatWeightValue,
-} from '@/components/history/PrBadge';
+import { PrBadge } from '@/components/history/PrBadge';
 import { WorkoutDetailSheet } from '@/components/history/WorkoutDetailSheet';
 import { LargeTitleScreen } from '@/components/layout/AppShell';
 import { InsetGroup, InsetRow } from '@/components/ui/grouped-list';
@@ -35,26 +33,6 @@ function pickBestSet(sets: WorkoutSet[]): WorkoutSet | null {
     if (curScore === bestScore && (cur.weight ?? 0) > (best.weight ?? 0)) return cur;
     return best;
   }, candidates[0]!);
-}
-
-function formatBestSetShort(set: WorkoutSet | null, exercise: Exercise | undefined, unit: WeightUnit): string {
-  if (!set) return '—';
-  const trackingType = exercise?.trackingType ?? 'weight_reps';
-  if (trackingType === 'duration') {
-    return set.durationSeconds !== null ? formatDurationClock(set.durationSeconds) : '—';
-  }
-  if (trackingType === 'distance_duration') {
-    const parts: string[] = [];
-    if (set.distance !== null) parts.push(formatWeightValue(set.distance));
-    if (set.durationSeconds !== null) parts.push(formatDurationClock(set.durationSeconds));
-    return parts.length > 0 ? parts.join(' · ') : '—';
-  }
-  if (set.weight !== null && set.reps !== null) {
-    return `${formatWeightValue(set.weight)} ${unit} × ${set.reps}`;
-  }
-  if (set.reps !== null) return `${set.reps} reps`;
-  if (set.weight !== null) return `${formatWeightValue(set.weight)} ${unit}`;
-  return '—';
 }
 
 export function HistoryScreen() {
@@ -250,13 +228,13 @@ export function HistoryScreen() {
                         <div className="mt-3 flex flex-wrap gap-6 text-footnote text-label-secondary">
                           <div>
                             <div className="text-headline text-label tabular-nums">
-                              {formatDurationSummary(stats.durationSeconds)}
+                              {formatDuration(stats.durationSeconds, 'summary')}
                             </div>
                             <div>Duration</div>
                           </div>
                           <div>
                             <div className="text-headline text-label tabular-nums">
-                              {formatWeightValue(stats.totalVolume)} {summaryUnit}
+                              {formatWeight(stats.totalVolume)} {summaryUnit}
                             </div>
                             <div>Volume</div>
                           </div>
@@ -304,7 +282,10 @@ export function HistoryScreen() {
                                   {hasPr ? <PrBadge /> : null}
                                 </span>
                                 <span className="shrink-0 text-label-secondary tabular-nums">
-                                  {formatBestSetShort(bestSet, exercise, unit)}
+                                  {formatSet(bestSet, exercise?.trackingType ?? 'weight_reps', {
+                                    style: 'full',
+                                    unit,
+                                  })}
                                 </span>
                               </button>
                             );

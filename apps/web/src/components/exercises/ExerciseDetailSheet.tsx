@@ -9,6 +9,7 @@ import {
   type ExerciseProgressPoint,
   type WeightUnit,
   type Workout,
+  formatWeight,
 } from '@workouts/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Trophy } from 'lucide-react';
@@ -22,7 +23,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { PrBadge, formatWeightValue } from '@/components/history/PrBadge';
+import { PrBadge } from '@/components/history/PrBadge';
 import { Button } from '@/components/ui/button';
 import {
   InsetGroup,
@@ -239,7 +240,7 @@ export function ExerciseDetailSheet({
                     className="text-[34px] leading-[41px] font-bold tracking-[0.37px] text-label tabular-nums"
                     style={{ fontFamily: 'var(--font-rounded)' }}
                   >
-                    {formatWeightValue(activeDatum.value)}
+                    {formatWeight(activeDatum.value)}
                   </span>
                   <span className="text-title3 text-label-secondary">{unitSuffix}</span>
                 </div>
@@ -256,7 +257,7 @@ export function ExerciseDetailSheet({
                       }
                     >
                       {delta > 0 ? '+' : ''}
-                      {formatWeightValue(delta)} {unitSuffix}
+                      {formatWeight(delta)} {unitSuffix}
                     </span>
                   ) : null}
                 </div>
@@ -311,7 +312,7 @@ export function ExerciseDetailSheet({
                         fontSize: 11,
                       }}
                       domain={['auto', 'auto']}
-                      tickFormatter={(v: number) => formatWeightValue(v)}
+                      tickFormatter={(v: number) => formatWeight(v)}
                     />
                     <Tooltip
                       cursor={{ stroke: 'var(--tint)', strokeWidth: 1, strokeDasharray: '3 3' }}
@@ -386,7 +387,7 @@ export function ExerciseDetailSheet({
             trailing={
               <span className="text-body font-semibold text-label tabular-nums">
                 {allTimeBests?.best_1rm
-                  ? `${formatWeightValue(allTimeBests.best_1rm.value)} ${allTimeBests.best_1rm.unit}`
+                  ? `${formatWeight(allTimeBests.best_1rm.value)} ${allTimeBests.best_1rm.unit}`
                   : '—'}
               </span>
             }
@@ -400,7 +401,7 @@ export function ExerciseDetailSheet({
             trailing={
               <span className="text-body font-semibold text-label tabular-nums">
                 {allTimeBests?.heaviest_weight
-                  ? `${formatWeightValue(allTimeBests.heaviest_weight.value)} ${allTimeBests.heaviest_weight.unit}`
+                  ? `${formatWeight(allTimeBests.heaviest_weight.value)} ${allTimeBests.heaviest_weight.unit}`
                   : '—'}
               </span>
             }
@@ -414,7 +415,7 @@ export function ExerciseDetailSheet({
             trailing={
               <span className="text-body font-semibold text-label tabular-nums">
                 {allTimeBests?.best_set_volume
-                  ? `${formatWeightValue(allTimeBests.best_set_volume.value)} ${allTimeBests.best_set_volume.unit}`
+                  ? `${formatWeight(allTimeBests.best_set_volume.value)} ${allTimeBests.best_set_volume.unit}`
                   : '—'}
               </span>
             }
@@ -428,7 +429,7 @@ export function ExerciseDetailSheet({
             trailing={
               <span className="text-body font-semibold text-label tabular-nums">
                 {allTimeBests?.best_session_volume
-                  ? `${formatWeightValue(allTimeBests.best_session_volume.value)} ${allTimeBests.best_session_volume.unit}`
+                  ? `${formatWeight(allTimeBests.best_session_volume.value)} ${allTimeBests.best_session_volume.unit}`
                   : '—'}
               </span>
             }
@@ -471,7 +472,7 @@ export function ExerciseDetailSheet({
                       <div className="text-right tabular-nums">
                         <div className="text-subhead font-semibold text-label">
                           {topSet && topSet.weight !== null && topSet.reps !== null
-                            ? `${formatWeightValue(topSet.weight)} ${point.unit} × ${topSet.reps}`
+                            ? `${formatWeight(topSet.weight)} ${point.unit} × ${topSet.reps}`
                             : `${point.completedSets} ${point.completedSets === 1 ? 'set' : 'sets'}`}
                         </div>
                         <div className="text-footnote text-label-secondary">

@@ -9,6 +9,8 @@ import {
   type RoutineTargetSet,
   type SetType,
   type WeightUnit,
+  parseIntInput,
+  parseNumberInput,
 } from '@workouts/shared';
 import { ArrowDown, ArrowUp, Link2, Plus, Timer, Trash2, Unlink2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -71,18 +73,6 @@ function cleanupOrphanSupersets(items: RoutineExercise[]): RoutineExercise[] {
         ? item.supersetGroupId
         : null,
   }));
-}
-
-function parseNullableNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function parseNullableInt(raw: string): number | null {
-  const parsed = parseNullableNumber(raw);
-  return parsed === null ? null : Math.round(parsed);
 }
 
 interface ExerciseDisplayGroup {
@@ -649,7 +639,7 @@ export function RoutineEditorSheet({
                                           value={set.targetDurationSeconds ?? ''}
                                           onChange={(e) =>
                                             handleUpdateSet(item.id, set.id, {
-                                              targetDurationSeconds: parseNullableInt(
+                                              targetDurationSeconds: parseIntInput(
                                                 e.target.value,
                                               ),
                                             })
@@ -668,7 +658,7 @@ export function RoutineEditorSheet({
                                             value={set.targetDistance ?? ''}
                                             onChange={(e) =>
                                               handleUpdateSet(item.id, set.id, {
-                                                targetDistance: parseNullableNumber(e.target.value),
+                                                targetDistance: parseNumberInput(e.target.value),
                                               })
                                             }
                                             className="h-[38px] w-full rounded-[8px] bg-fill-tertiary px-2 text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none"
@@ -682,7 +672,7 @@ export function RoutineEditorSheet({
                                             value={set.targetDurationSeconds ?? ''}
                                             onChange={(e) =>
                                               handleUpdateSet(item.id, set.id, {
-                                                targetDurationSeconds: parseNullableInt(
+                                                targetDurationSeconds: parseIntInput(
                                                   e.target.value,
                                                 ),
                                               })
@@ -702,7 +692,7 @@ export function RoutineEditorSheet({
                                             value={set.targetWeight ?? ''}
                                             onChange={(e) =>
                                               handleUpdateSet(item.id, set.id, {
-                                                targetWeight: parseNullableNumber(e.target.value),
+                                                targetWeight: parseNumberInput(e.target.value),
                                               })
                                             }
                                             className="h-[38px] w-full rounded-[8px] bg-fill-tertiary px-2 text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none"
@@ -716,7 +706,7 @@ export function RoutineEditorSheet({
                                             value={set.targetReps ?? ''}
                                             onChange={(e) =>
                                               handleUpdateSet(item.id, set.id, {
-                                                targetReps: parseNullableInt(e.target.value),
+                                                targetReps: parseIntInput(e.target.value),
                                               })
                                             }
                                             className="h-[38px] w-full rounded-[8px] bg-fill-tertiary px-2 text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none"
@@ -734,7 +724,7 @@ export function RoutineEditorSheet({
                                         placeholder="—"
                                         value={set.targetRpe ?? ''}
                                         onChange={(e) => {
-                                          const val = parseNullableNumber(e.target.value);
+                                          const val = parseNumberInput(e.target.value);
                                           handleUpdateSet(item.id, set.id, {
                                             targetRpe:
                                               val !== null && val >= 1 && val <= 10 ? val : null,

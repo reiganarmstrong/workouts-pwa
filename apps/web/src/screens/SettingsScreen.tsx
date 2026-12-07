@@ -9,6 +9,7 @@ import {
   type InviteSummary,
   type PasskeySummary,
   type WeightUnit,
+  formatWeight,
 } from '@workouts/shared';
 import {
   Bell,
@@ -80,10 +81,7 @@ const REST_DURATION_OPTIONS: Array<{ label: string; seconds: number }> = [
   { label: '5:00', seconds: 300 },
 ];
 
-function formatPlateWeight(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(2)));
-}
+const PLATE_WEIGHT_FORMAT = { style: 'plain', decimals: 2 } as const;
 
 export function SettingsScreen() {
   const { user, logout } = useAuth();
@@ -91,20 +89,20 @@ export function SettingsScreen() {
   const { preferences: workoutPrefs, updatePreferences } = useUserPreferences();
 
   const [barLbInput, setBarLbInput] = useState<string>(() =>
-    formatPlateWeight(workoutPrefs.barWeightLb),
+    formatWeight(workoutPrefs.barWeightLb, PLATE_WEIGHT_FORMAT),
   );
   const [barKgInput, setBarKgInput] = useState<string>(() =>
-    formatPlateWeight(workoutPrefs.barWeightKg),
+    formatWeight(workoutPrefs.barWeightKg, PLATE_WEIGHT_FORMAT),
   );
   const [plateUnitTab, setPlateUnitTab] = useState<WeightUnit>('lb');
   const [customPlateInput, setCustomPlateInput] = useState<string>('');
 
   useEffect(() => {
-    setBarLbInput(formatPlateWeight(workoutPrefs.barWeightLb));
+    setBarLbInput(formatWeight(workoutPrefs.barWeightLb, PLATE_WEIGHT_FORMAT));
   }, [workoutPrefs.barWeightLb]);
 
   useEffect(() => {
-    setBarKgInput(formatPlateWeight(workoutPrefs.barWeightKg));
+    setBarKgInput(formatWeight(workoutPrefs.barWeightKg, PLATE_WEIGHT_FORMAT));
   }, [workoutPrefs.barWeightKg]);
 
   const [invites, setInvites] = useState<InviteSummary[]>([]);
@@ -362,20 +360,20 @@ export function SettingsScreen() {
     if (Number.isFinite(parsed) && parsed >= 0 && parsed <= max) {
       const rounded = Math.round(parsed * 100) / 100;
       if (unit === 'lb') {
-        setBarLbInput(formatPlateWeight(rounded));
+        setBarLbInput(formatWeight(rounded, PLATE_WEIGHT_FORMAT));
         if (rounded !== workoutPrefs.barWeightLb) {
           void updatePreferences({ barWeightLb: rounded });
         }
       } else {
-        setBarKgInput(formatPlateWeight(rounded));
+        setBarKgInput(formatWeight(rounded, PLATE_WEIGHT_FORMAT));
         if (rounded !== workoutPrefs.barWeightKg) {
           void updatePreferences({ barWeightKg: rounded });
         }
       }
     } else if (unit === 'lb') {
-      setBarLbInput(formatPlateWeight(workoutPrefs.barWeightLb));
+      setBarLbInput(formatWeight(workoutPrefs.barWeightLb, PLATE_WEIGHT_FORMAT));
     } else {
-      setBarKgInput(formatPlateWeight(workoutPrefs.barWeightKg));
+      setBarKgInput(formatWeight(workoutPrefs.barWeightKg, PLATE_WEIGHT_FORMAT));
     }
   };
 
@@ -556,7 +554,7 @@ export function SettingsScreen() {
                         : 'bg-fill-tertiary text-label-secondary line-through',
                     )}
                   >
-                    {formatPlateWeight(weight)} {plateUnitTab}
+                    {formatWeight(weight, PLATE_WEIGHT_FORMAT)} {plateUnitTab}
                   </button>
                 );
               })}

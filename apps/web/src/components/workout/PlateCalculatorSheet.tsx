@@ -6,6 +6,8 @@ import {
   STANDARD_PLATES_KG,
   STANDARD_PLATES_LB,
   type WeightUnit,
+  LB_TO_KG,
+  formatWeight,
 } from '@workouts/shared';
 import { Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -52,8 +54,6 @@ const KG_PLATE_VISUALS: Record<number, PlateVisual> = {
   1.25: { color: '#B8B8BD', height: 38, thickness: 5 },
 };
 
-const KG_PER_LB = 0.45359237;
-
 function getPlateVisual(weight: number, unit: WeightUnit): PlateVisual {
   const map = unit === 'kg' ? KG_PLATE_VISUALS : LB_PLATE_VISUALS;
   if (map[weight]) return map[weight]!;
@@ -66,10 +66,7 @@ function getPlateVisual(weight: number, unit: WeightUnit): PlateVisual {
   };
 }
 
-function formatWeight(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(2)));
-}
+const PLATE_WEIGHT_FORMAT = { style: 'plain', decimals: 2 } as const;
 
 export function PlateCalculatorSheet({
   open,
@@ -104,9 +101,9 @@ export function PlateCalculatorSheet({
     setUnit(resolvedUnit);
     setBarWeight(resolvedBar);
     setCustomBarMode(!isPreset);
-    setRawCustomBar(formatWeight(resolvedBar));
+    setRawCustomBar(formatWeight(resolvedBar, PLATE_WEIGHT_FORMAT));
     setTargetWeight(resolvedTarget);
-    setRawTarget(formatWeight(resolvedTarget));
+    setRawTarget(formatWeight(resolvedTarget, PLATE_WEIGHT_FORMAT));
   }, [open, initialWeight, initialUnit, preferences.defaultUnit, preferences.barWeightLb, preferences.barWeightKg]);
 
   const availablePlates = unit === 'kg' ? preferences.platesKg : preferences.platesLb;
@@ -145,7 +142,7 @@ export function PlateCalculatorSheet({
   const handleStep = (delta: number) => {
     const next = Math.max(0, Math.round((targetWeight + delta) * 100) / 100);
     setTargetWeight(next);
-    setRawTarget(formatWeight(next));
+    setRawTarget(formatWeight(next, PLATE_WEIGHT_FORMAT));
   };
 
   const handleUnitChange = (nextUnit: WeightUnit) => {
@@ -154,16 +151,16 @@ export function PlateCalculatorSheet({
     const nextPresets = nextUnit === 'kg' ? STANDARD_BAR_WEIGHTS_KG : STANDARD_BAR_WEIGHTS_LB;
     const convertedTarget =
       nextUnit === 'kg'
-        ? Math.round((targetWeight * KG_PER_LB) / 2.5) * 2.5
-        : Math.round((targetWeight / KG_PER_LB) / 5) * 5;
+        ? Math.round((targetWeight * LB_TO_KG) / 2.5) * 2.5
+        : Math.round((targetWeight / LB_TO_KG) / 5) * 5;
     const safeTarget = Math.max(nextBar, convertedTarget);
 
     setUnit(nextUnit);
     setBarWeight(nextBar);
     setCustomBarMode(!nextPresets.includes(nextBar));
-    setRawCustomBar(formatWeight(nextBar));
+    setRawCustomBar(formatWeight(nextBar, PLATE_WEIGHT_FORMAT));
     setTargetWeight(safeTarget);
-    setRawTarget(formatWeight(safeTarget));
+    setRawTarget(formatWeight(safeTarget, PLATE_WEIGHT_FORMAT));
   };
 
   const barSegmentValue: string = customBarMode
@@ -175,13 +172,13 @@ export function PlateCalculatorSheet({
   const handleBarSegmentChange = (val: string) => {
     if (val === 'custom') {
       setCustomBarMode(true);
-      setRawCustomBar(formatWeight(barWeight));
+      setRawCustomBar(formatWeight(barWeight, PLATE_WEIGHT_FORMAT));
       return;
     }
     const numeric = Number(val);
     setCustomBarMode(false);
     setBarWeight(numeric);
-    setRawCustomBar(formatWeight(numeric));
+    setRawCustomBar(formatWeight(numeric, PLATE_WEIGHT_FORMAT));
   };
 
   const handleTogglePlate = (plateWeight: number) => {
@@ -243,7 +240,7 @@ export function PlateCalculatorSheet({
                   setTargetWeight(parsed);
                 }
               }}
-              onBlur={() => setRawTarget(formatWeight(targetWeight))}
+              onBlur={() => setRawTarget(formatWeight(targetWeight, PLATE_WEIGHT_FORMAT))}
               style={{ fontFamily: 'var(--font-rounded)' }}
               className="w-[144px] bg-transparent text-right text-[44px] leading-[52px] font-bold text-label tabular-nums focus:text-tint focus:outline-none"
             />
@@ -347,7 +344,7 @@ export function PlateCalculatorSheet({
             fontSize={12}
             fill="var(--secondary-label)"
           >
-            {formatWeight(result.barWeight)} {unit} bar
+            {formatWeight(result.barWeight, PLATE_WEIGHT_FORMAT)} {unit} bar
           </text>
         </svg>
 
@@ -361,11 +358,11 @@ export function PlateCalculatorSheet({
           )}
         >
           {result.isBelowBar
-            ? `Target is lighter than the ${formatWeight(result.barWeight)} ${unit} bar.`
+            ? `Target is lighter than the ${formatWeight(result.barWeight, PLATE_WEIGHT_FORMAT)} ${unit} bar.`
             : !result.isExact
-              ? `Can't load exactly with your plates. Closest is ${formatWeight(result.achievableWeight)} ${unit} (${formatWeight(result.remainder)} ${unit} short).`
+              ? `Can't load exactly with your plates. Closest is ${formatWeight(result.achievableWeight, PLATE_WEIGHT_FORMAT)} ${unit} (${formatWeight(result.remainder, PLATE_WEIGHT_FORMAT)} ${unit} short).`
               : result.perSide.length > 0
-                ? `${formatWeight(perSideLoaded)} ${unit} on each side`
+                ? `${formatWeight(perSideLoaded, PLATE_WEIGHT_FORMAT)} ${unit} on each side`
                 : 'Just the bar'}
         </p>
 
@@ -410,7 +407,7 @@ export function PlateCalculatorSheet({
                       setBarWeight(parsed);
                     }
                   }}
-                  onBlur={() => setRawCustomBar(formatWeight(barWeight))}
+                  onBlur={() => setRawCustomBar(formatWeight(barWeight, PLATE_WEIGHT_FORMAT))}
                   className="h-[36px] w-24 rounded-[8px] bg-fill-tertiary px-3 text-center text-body font-semibold text-label tabular-nums focus:outline-none focus:ring-2 focus:ring-tint"
                 />
                 <span className="text-footnote text-label-secondary">{unit}</span>
@@ -448,7 +445,7 @@ export function PlateCalculatorSheet({
                   }
                 >
                   <span className="text-body text-label tabular-nums">
-                    {formatWeight(item.weight)} {unit}
+                    {formatWeight(item.weight, PLATE_WEIGHT_FORMAT)} {unit}
                   </span>
                 </InsetRow>
               );
@@ -474,7 +471,7 @@ export function PlateCalculatorSheet({
                     : 'bg-fill-tertiary text-label-secondary line-through',
                 )}
               >
-                {formatWeight(plateWeight)}
+                {formatWeight(plateWeight, PLATE_WEIGHT_FORMAT)}
               </button>
             );
           })}
@@ -489,7 +486,7 @@ export function PlateCalculatorSheet({
                 onClose();
               }}
             >
-              Use {formatWeight(result.achievableWeight)} {unit}
+              Use {formatWeight(result.achievableWeight, PLATE_WEIGHT_FORMAT)} {unit}
             </Button>
           </div>
         ) : null}

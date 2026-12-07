@@ -10,6 +10,12 @@ import {
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
+  formatDuration,
+  formatSet,
+  formatWeight,
+  parseDurationInput,
+  parseIntInput,
+  parseNumberInput,
 } from '@workouts/shared';
 import {
   Check,
@@ -30,12 +36,7 @@ import {
   deleteCompletedWorkout,
   updateCompletedWorkout,
 } from '@/sync/workout-repo';
-import {
-  PrBadge,
-  formatDurationClock,
-  formatDurationSummary,
-  formatWeightValue,
-} from './PrBadge';
+import { PrBadge } from './PrBadge';
 
 export interface WorkoutDetailSheetProps {
   open: boolean;
@@ -45,75 +46,6 @@ export interface WorkoutDetailSheetProps {
   prBySetId: Record<string, PersonalRecord[]>;
   onClose: () => void;
   onSelectExercise?: (exercise: Exercise) => void;
-}
-
-function parseNullableNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function parseNullableInt(raw: string): number | null {
-  const parsed = parseNullableNumber(raw);
-  return parsed === null ? null : Math.round(parsed);
-}
-
-function parseDurationInput(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (trimmed.includes(':')) {
-    const parts = trimmed.split(':');
-    if (parts.length === 2) {
-      const mins = Number(parts[0]);
-      const secs = Number(parts[1]);
-      if (Number.isFinite(mins) && Number.isFinite(secs) && mins >= 0 && secs >= 0) {
-        return Math.round(mins * 60 + secs);
-      }
-      return null;
-    }
-    return null;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : null;
-}
-
-function formatSetDisplay(
-  set: WorkoutSet,
-  trackingType: ExerciseTrackingType,
-  unit: WeightUnit,
-): string {
-  switch (trackingType) {
-    case 'weight_reps':
-      if (set.weight !== null && set.reps !== null) {
-        return `${formatWeightValue(set.weight)} ${unit} × ${set.reps}`;
-      }
-      if (set.reps !== null) return `${set.reps} reps`;
-      if (set.weight !== null) return `${formatWeightValue(set.weight)} ${unit}`;
-      return '—';
-    case 'bodyweight':
-      if (set.reps !== null) {
-        return set.weight && set.weight > 0
-          ? `+${formatWeightValue(set.weight)} ${unit} × ${set.reps}`
-          : `BW × ${set.reps}`;
-      }
-      return '—';
-    case 'assisted_bodyweight':
-      if (set.reps !== null) {
-        return set.weight && set.weight > 0
-          ? `-${formatWeightValue(set.weight)} ${unit} × ${set.reps}`
-          : `BW × ${set.reps}`;
-      }
-      return '—';
-    case 'duration':
-      return set.durationSeconds !== null ? formatDurationClock(set.durationSeconds) : '—';
-    case 'distance_duration': {
-      const parts: string[] = [];
-      if (set.distance !== null) parts.push(`${formatWeightValue(set.distance)}`);
-      if (set.durationSeconds !== null) parts.push(formatDurationClock(set.durationSeconds));
-      return parts.length > 0 ? parts.join(' · ') : '—';
-    }
-  }
 }
 
 export function WorkoutDetailSheet({
@@ -400,13 +332,13 @@ export function WorkoutDetailSheet({
               <div className="mt-3 grid grid-cols-3 gap-3 border-t border-separator/50 pt-3">
                 <div>
                   <div className="text-headline text-label tabular-nums">
-                    {formatDurationSummary(stats.durationSeconds)}
+                    {formatDuration(stats.durationSeconds, 'summary')}
                   </div>
                   <div className="text-footnote text-label-secondary">Duration</div>
                 </div>
                 <div>
                   <div className="text-headline text-label tabular-nums">
-                    {formatWeightValue(stats.totalVolume)} {summaryUnit}
+                    {formatWeight(stats.totalVolume)} {summaryUnit}
                   </div>
                   <div className="text-footnote text-label-secondary">Volume</div>
                 </div>
@@ -531,7 +463,7 @@ export function WorkoutDetailSheet({
                                       set.isCompleted ? 'text-label' : 'text-label-tertiary line-through',
                                     )}
                                   >
-                                    {formatSetDisplay(set, trackingType, unit)}
+                                    {formatSet(set, trackingType, { style: 'full', unit })}
                                   </span>
                                   {set.rpe !== null ? (
                                     <span className="text-footnote font-semibold text-rpe tabular-nums">
@@ -586,7 +518,7 @@ export function WorkoutDetailSheet({
                               aria-label={`Edit set ${setIndex + 1} duration`}
                               defaultValue={
                                 set.durationSeconds !== null
-                                  ? formatDurationClock(set.durationSeconds)
+                                  ? formatDuration(set.durationSeconds, 'clock')
                                   : ''
                               }
                               onChange={(e) =>
@@ -606,7 +538,7 @@ export function WorkoutDetailSheet({
                                 defaultValue={set.distance !== null ? String(set.distance) : ''}
                                 onChange={(e) =>
                                   updateSet(item.id, set.id, {
-                                    distance: parseNullableNumber(e.target.value),
+                                    distance: parseNumberInput(e.target.value),
                                   })
                                 }
                                 placeholder="Dist"
@@ -617,7 +549,7 @@ export function WorkoutDetailSheet({
                                 aria-label={`Edit set ${setIndex + 1} duration`}
                                 defaultValue={
                                   set.durationSeconds !== null
-                                    ? formatDurationClock(set.durationSeconds)
+                                    ? formatDuration(set.durationSeconds, 'clock')
                                     : ''
                                 }
                                 onChange={(e) =>
@@ -638,7 +570,7 @@ export function WorkoutDetailSheet({
                                 value={set.weight !== null ? String(set.weight) : ''}
                                 onChange={(e) =>
                                   updateSet(item.id, set.id, {
-                                    weight: parseNullableNumber(e.target.value),
+                                    weight: parseNumberInput(e.target.value),
                                   })
                                 }
                                 placeholder={unit}
@@ -651,7 +583,7 @@ export function WorkoutDetailSheet({
                                 value={set.reps !== null ? String(set.reps) : ''}
                                 onChange={(e) =>
                                   updateSet(item.id, set.id, {
-                                    reps: parseNullableInt(e.target.value),
+                                    reps: parseIntInput(e.target.value),
                                   })
                                 }
                                 placeholder="Reps"

@@ -12,6 +12,12 @@ import {
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
+  formatDuration,
+  formatSet,
+  formatWeight,
+  parseDurationInput,
+  parseIntInput,
+  parseNumberInput,
 } from '@workouts/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -75,86 +81,6 @@ const REST_TIMER_OPTIONS: Array<{ label: string; seconds: number | null }> = [
 ];
 
 const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
-
-function formatNumberClean(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(1)));
-}
-
-function formatDurationShort(seconds: number): string {
-  const safe = Math.max(0, Math.round(seconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${mins}:${String(secs).padStart(2, '0')}`;
-}
-
-function parseDurationInput(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (trimmed.includes(':')) {
-    const parts = trimmed.split(':');
-    if (parts.length === 2) {
-      const mins = Number(parts[0]);
-      const secs = Number(parts[1]);
-      if (Number.isFinite(mins) && Number.isFinite(secs) && mins >= 0 && secs >= 0) {
-        return Math.round(mins * 60 + secs);
-      }
-      return null;
-    }
-    return null;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : null;
-}
-
-function parseNullableNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function parseNullableInt(raw: string): number | null {
-  const parsed = parseNullableNumber(raw);
-  return parsed === null ? null : Math.round(parsed);
-}
-
-function formatPreviousSet(
-  prevSet: WorkoutSet | undefined,
-  trackingType: ExerciseTrackingType,
-): string {
-  if (!prevSet) return '—';
-  switch (trackingType) {
-    case 'weight_reps':
-      if (prevSet.weight !== null && prevSet.reps !== null) {
-        return `${formatNumberClean(prevSet.weight)} × ${prevSet.reps}`;
-      }
-      if (prevSet.reps !== null) return `${prevSet.reps} reps`;
-      return '—';
-    case 'bodyweight':
-      if (prevSet.reps !== null) {
-        return prevSet.weight && prevSet.weight > 0
-          ? `+${formatNumberClean(prevSet.weight)} × ${prevSet.reps}`
-          : `BW × ${prevSet.reps}`;
-      }
-      return '—';
-    case 'assisted_bodyweight':
-      if (prevSet.reps !== null) {
-        return prevSet.weight && prevSet.weight > 0
-          ? `-${formatNumberClean(prevSet.weight)} × ${prevSet.reps}`
-          : `BW × ${prevSet.reps}`;
-      }
-      return '—';
-    case 'duration':
-      return prevSet.durationSeconds !== null ? formatDurationShort(prevSet.durationSeconds) : '—';
-    case 'distance_duration': {
-      const parts: string[] = [];
-      if (prevSet.distance !== null) parts.push(formatNumberClean(prevSet.distance));
-      if (prevSet.durationSeconds !== null) parts.push(formatDurationShort(prevSet.durationSeconds));
-      return parts.length > 0 ? parts.join(' · ') : '—';
-    }
-  }
-}
 
 interface ExerciseDisplayGroup {
   supersetGroupId: string | null;
@@ -585,7 +511,7 @@ export function ActiveWorkoutSheet() {
           {
             label:
               item.restTimerSeconds !== null
-                ? `Rest timer (${formatDurationShort(item.restTimerSeconds)})`
+                ? `Rest timer (${formatDuration(item.restTimerSeconds, 'clock')})`
                 : 'Rest timer (Off)',
             onSelect: () => setRestTimerTargetId(item.id),
           },
@@ -670,7 +596,7 @@ export function ActiveWorkoutSheet() {
             {item.restTimerSeconds !== null ? (
               <div className="mt-0.5 flex items-center gap-1 text-footnote text-label-secondary tabular-nums">
                 <Timer className="h-3.5 w-3.5" />
-                <span>Rest {formatDurationShort(item.restTimerSeconds)}</span>
+                <span>Rest {formatDuration(item.restTimerSeconds, 'clock')}</span>
               </div>
             ) : null}
           </div>
@@ -784,7 +710,7 @@ export function ActiveWorkoutSheet() {
                     : 'text-label bg-fill-tertiary';
 
             const prevSet = prevSets[setIndex];
-            const prevLabel = formatPreviousSet(prevSet, trackingType);
+            const prevLabel = formatSet(prevSet, trackingType, { style: 'compact' });
 
             const weightKey = `${set.id}:weight`;
             const repsKey = `${set.id}:reps`;
@@ -793,15 +719,15 @@ export function ActiveWorkoutSheet() {
 
             const weightValue =
               rawInputOverrides[weightKey] ??
-              (set.weight !== null ? formatNumberClean(set.weight) : '');
+              (set.weight !== null ? formatWeight(set.weight, { style: 'plain' }) : '');
             const repsValue =
               rawInputOverrides[repsKey] ?? (set.reps !== null ? String(set.reps) : '');
             const durationValue =
               rawInputOverrides[durationKey] ??
-              (set.durationSeconds !== null ? formatDurationShort(set.durationSeconds) : '');
+              (set.durationSeconds !== null ? formatDuration(set.durationSeconds, 'clock') : '');
             const distanceValue =
               rawInputOverrides[distanceKey] ??
-              (set.distance !== null ? formatNumberClean(set.distance) : '');
+              (set.distance !== null ? formatWeight(set.distance, { style: 'plain' }) : '');
 
             const livePRs = set.isCompleted
               ? detectLiveSetPRs(item.exerciseId, set, priorWorkouts, {
@@ -874,14 +800,14 @@ export function ActiveWorkoutSheet() {
                         aria-label={`Set ${setIndex + 1} weight in ${unit}`}
                         placeholder={
                           prevSet?.weight !== null && prevSet?.weight !== undefined
-                            ? formatNumberClean(prevSet.weight)
+                            ? formatWeight(prevSet.weight, { style: 'plain' })
                             : ''
                         }
                         value={weightValue}
                         onChange={(e) => {
                           const raw = e.target.value;
                           setRawInputOverrides((prev) => ({ ...prev, [weightKey]: raw }));
-                          handleUpdateSet(item.id, set.id, { weight: parseNullableNumber(raw) });
+                          handleUpdateSet(item.id, set.id, { weight: parseNumberInput(raw) });
                         }}
                         onBlur={() => {
                           setRawInputOverrides((prev) => {
@@ -921,7 +847,7 @@ export function ActiveWorkoutSheet() {
                       onChange={(e) => {
                         const raw = e.target.value;
                         setRawInputOverrides((prev) => ({ ...prev, [repsKey]: raw }));
-                        handleUpdateSet(item.id, set.id, { reps: parseNullableInt(raw) });
+                        handleUpdateSet(item.id, set.id, { reps: parseIntInput(raw) });
                       }}
                       onBlur={() => {
                         setRawInputOverrides((prev) => {
@@ -940,7 +866,7 @@ export function ActiveWorkoutSheet() {
                     aria-label={`Set ${setIndex + 1} duration`}
                     placeholder={
                       prevSet?.durationSeconds !== null && prevSet?.durationSeconds !== undefined
-                        ? formatDurationShort(prevSet.durationSeconds)
+                        ? formatDuration(prevSet.durationSeconds, 'clock')
                         : '0:00'
                     }
                     value={durationValue}
@@ -968,14 +894,14 @@ export function ActiveWorkoutSheet() {
                       aria-label={`Set ${setIndex + 1} distance`}
                       placeholder={
                         prevSet?.distance !== null && prevSet?.distance !== undefined
-                          ? formatNumberClean(prevSet.distance)
+                          ? formatWeight(prevSet.distance, { style: 'plain' })
                           : ''
                       }
                       value={distanceValue}
                       onChange={(e) => {
                         const raw = e.target.value;
                         setRawInputOverrides((prev) => ({ ...prev, [distanceKey]: raw }));
-                        handleUpdateSet(item.id, set.id, { distance: parseNullableNumber(raw) });
+                        handleUpdateSet(item.id, set.id, { distance: parseNumberInput(raw) });
                       }}
                       onBlur={() => {
                         setRawInputOverrides((prev) => {
@@ -992,7 +918,7 @@ export function ActiveWorkoutSheet() {
                       aria-label={`Set ${setIndex + 1} duration`}
                       placeholder={
                         prevSet?.durationSeconds !== null && prevSet?.durationSeconds !== undefined
-                          ? formatDurationShort(prevSet.durationSeconds)
+                          ? formatDuration(prevSet.durationSeconds, 'clock')
                           : '0:00'
                       }
                       value={durationValue}
@@ -1031,7 +957,7 @@ export function ActiveWorkoutSheet() {
                     set.rpe !== null ? 'text-rpe' : 'text-label-tertiary',
                   )}
                 >
-                  {set.rpe !== null ? formatNumberClean(set.rpe) : '—'}
+                  {set.rpe !== null ? formatWeight(set.rpe, { style: 'plain' }) : '—'}
                 </button>
 
                 {/* Completion check-off button */}
