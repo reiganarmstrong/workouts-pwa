@@ -2,8 +2,10 @@ import type { User } from '@workouts/shared';
 import { and, eq, gt } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { createMiddleware } from 'hono/factory';
 import type { Database } from '../db/client.js';
 import { sessions, users, type UserRow } from '../db/schema.js';
+import { jsonError } from '../http/errors.js';
 import { generateOpaqueToken, hashSessionToken } from './crypto.js';
 
 export const SESSION_COOKIE_NAME = 'workouts_session';
@@ -45,6 +47,42 @@ export async function resolveSessionUser(
   }
 
   return serializeUser(match.user);
+}
+
+/** Context variables set by {@link requireUser} for downstream handlers. */
+export interface AuthEnv {
+  Variables: {
+    user: User;
+    /** Request clock reading used to validate the session; reuse it for the rest of the request. */
+    now: Date;
+  };
+}
+
+export interface RequireUserDeps {
+  db: Database;
+  getNow: () => Date;
+}
+
+/**
+ * Route guard: resolves the session cookie into a user, responding
+ * 401 UNAUTHORIZED when there is no valid session and, with `admin: true`,
+ * 403 FORBIDDEN for non-admins. On success sets `user` and `now` on the context.
+ * Does not refresh or touch the session cookie.
+ */
+export function requireUser(deps: RequireUserDeps, options: { admin?: boolean } = {}) {
+  return createMiddleware<AuthEnv>(async (c, next) => {
+    const now = deps.getNow();
+    const user = await resolveSessionUser(c, deps.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+    if (options.admin && user.role !== 'admin') {
+      return jsonError(c, 403, 'FORBIDDEN', 'Admin access required');
+    }
+    c.set('user', user);
+    c.set('now', now);
+    await next();
+  });
 }
 
 export async function createSession(

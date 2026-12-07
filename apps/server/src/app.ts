@@ -42,6 +42,7 @@ import {
   clearSessionCookie,
   createSession,
   deleteSessionByCookie,
+  requireUser,
   resolveSessionUser,
   serializeUser,
   setSessionCookie,
@@ -86,6 +87,8 @@ export function createApp(config: AppConfig): Hono {
   const app = new Hono();
   const getNow = config.now ?? (() => new Date());
   const webauthnConfig = resolveWebAuthnConfig(config.webauthn);
+  const requireAuth = requireUser({ db: config.db, getNow });
+  const requireAdmin = requireUser({ db: config.db, getNow }, { admin: true });
 
   app.get('/api/health', async (c) => {
     await config.db.execute(sql`SELECT 1`);
@@ -201,12 +204,8 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ ok: true }, 200);
   });
 
-  app.get('/api/auth/me', async (c) => {
-    const user = await resolveSessionUser(c, config.db, getNow());
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
-    return c.json({ user });
+  app.get('/api/auth/me', requireAuth, async (c) => {
+    return c.json({ user: c.get('user') });
   });
 
   app.post('/api/auth/register', async (c) => {
@@ -315,29 +314,16 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ user: serializeUser(outcome.user) }, 201);
   });
 
-  app.get('/api/invites', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
-    if (user.role !== 'admin') {
-      return jsonError(c, 403, 'FORBIDDEN', 'Admin access required');
-    }
+  app.get('/api/invites', requireAdmin, async (c) => {
+    const now = c.get('now');
 
     const rows = await config.db.select().from(invites).orderBy(desc(invites.createdAt));
     return c.json({ invites: rows.map((row) => serializeInvite(row, now)) });
   });
 
-  app.post('/api/invites', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
-    if (user.role !== 'admin') {
-      return jsonError(c, 403, 'FORBIDDEN', 'Admin access required');
-    }
+  app.post('/api/invites', requireAdmin, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => ({}));
     const parsed = createInviteRequestSchema.safeParse(rawBody ?? {});
@@ -371,15 +357,8 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ invite: serializeInvite(created, now) }, 201);
   });
 
-  app.delete('/api/invites/:id', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
-    if (user.role !== 'admin') {
-      return jsonError(c, 403, 'FORBIDDEN', 'Admin access required');
-    }
+  app.delete('/api/invites/:id', requireAdmin, async (c) => {
+    const now = c.get('now');
 
     const id = c.req.param('id');
     if (!UUID_REGEX.test(id)) {
@@ -429,12 +408,8 @@ export function createApp(config: AppConfig): Hono {
     });
   });
 
-  app.get('/api/passkeys', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/passkeys', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const rows = await config.db
       .select()
@@ -445,12 +420,8 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ passkeys: rows.map(serializePasskey) });
   });
 
-  app.delete('/api/passkeys/:id', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.delete('/api/passkeys/:id', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const id = c.req.param('id');
     if (!UUID_REGEX.test(id)) {
@@ -469,12 +440,9 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ ok: true }, 200);
   });
 
-  app.post('/api/auth/passkeys/register/options', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/auth/passkeys/register/options', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const existingPasskeys = await config.db
       .select({
@@ -523,12 +491,9 @@ export function createApp(config: AppConfig): Hono {
     });
   });
 
-  app.post('/api/auth/passkeys/register/verify', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/auth/passkeys/register/verify', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
     const parsed = passkeyRegisterVerifyRequestSchema.safeParse(rawBody);
@@ -807,12 +772,9 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ user: serializeUser(match.user) }, 200);
   });
 
-  app.post('/api/sync', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/sync', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
     const parsed = syncPushRequestSchema.safeParse(rawBody);
@@ -830,46 +792,28 @@ export function createApp(config: AppConfig): Hono {
     return c.json(response, 200);
   });
 
-  app.get('/api/exercises', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/exercises', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const exerciseList = await listActiveExercises(config.db, user.id);
     return c.json({ exercises: exerciseList }, 200);
   });
 
-  app.get('/api/routines', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/routines', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const result = await listActiveRoutinesAndFolders(config.db, user.id);
     return c.json(result, 200);
   });
 
-  app.get('/api/workouts', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/workouts', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const workoutList = await listActiveWorkouts(config.db, user.id);
     return c.json({ workouts: workoutList }, 200);
   });
 
-  app.get('/api/push/vapid-public-key', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
-
+  app.get('/api/push/vapid-public-key', requireAuth, async (c) => {
     const publicKey = config.vapid?.publicKey ?? null;
     return c.json({
       configured: Boolean(publicKey),
@@ -877,12 +821,8 @@ export function createApp(config: AppConfig): Hono {
     });
   });
 
-  app.get('/api/push/subscriptions', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/push/subscriptions', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const rows = await config.db
       .select()
@@ -900,12 +840,9 @@ export function createApp(config: AppConfig): Hono {
     });
   });
 
-  app.post('/api/push/subscriptions', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/push/subscriptions', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
     const parsed = pushSubscriptionInputSchema.safeParse(rawBody);
@@ -959,12 +896,8 @@ export function createApp(config: AppConfig): Hono {
     );
   });
 
-  app.delete('/api/push/subscriptions', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.delete('/api/push/subscriptions', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const queryEndpoint = c.req.query('endpoint');
     const rawBody = queryEndpoint
@@ -993,12 +926,9 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ ok: true }, 200);
   });
 
-  app.post('/api/timers/schedule', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/timers/schedule', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
     const parsed = scheduleTimerPushRequestSchema.safeParse(rawBody);
@@ -1057,12 +987,8 @@ export function createApp(config: AppConfig): Hono {
     );
   });
 
-  app.delete('/api/timers/:timerId', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.delete('/api/timers/:timerId', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const timerId = c.req.param('timerId').trim();
     if (!timerId || timerId.length > 128) {
@@ -1084,12 +1010,8 @@ export function createApp(config: AppConfig): Hono {
     return c.json({ ok: true, cancelled: updated.length > 0 }, 200);
   });
 
-  app.post('/api/import/strong-csv/preview', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/import/strong-csv/preview', requireAuth, async (c) => {
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
     const parsed = strongImportRequestSchema.safeParse(rawBody);
@@ -1107,12 +1029,9 @@ export function createApp(config: AppConfig): Hono {
     return c.json(preview, 200);
   });
 
-  app.post('/api/import/strong-csv/confirm', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.post('/api/import/strong-csv/confirm', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
     const parsed = strongImportRequestSchema.safeParse(rawBody);
@@ -1130,12 +1049,9 @@ export function createApp(config: AppConfig): Hono {
     return c.json(result, 200);
   });
 
-  app.get('/api/export/csv', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/export/csv', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const csv = await exportUserWorkoutsCsv(config.db, user.id);
     const dateStamp = now.toISOString().slice(0, 10);
@@ -1144,12 +1060,9 @@ export function createApp(config: AppConfig): Hono {
     return c.body(csv, 200);
   });
 
-  app.get('/api/export/json', async (c) => {
-    const now = getNow();
-    const user = await resolveSessionUser(c, config.db, now);
-    if (!user) {
-      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
-    }
+  app.get('/api/export/json', requireAuth, async (c) => {
+    const now = c.get('now');
+    const user = c.get('user');
 
     const bundle = await exportUserAccountJson(config.db, user.id, now);
     const dateStamp = now.toISOString().slice(0, 10);
