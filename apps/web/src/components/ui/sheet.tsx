@@ -1,12 +1,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import { cn } from '@/lib/cn';
+import { DISMISS_EASE, DISMISS_MS, SPRING_EASE, usePresence } from '@/lib/motion';
 
 /**
  * Sheet heights per design system §4.6:
@@ -31,8 +33,9 @@ export interface SheetProps {
 const DISMISS_DISTANCE_PX = 110;
 /** Drag a medium sheet up at least this far to snap it to large. */
 const EXPAND_DISTANCE_PX = 60;
-const DISMISS_MS = 280;
-const SPRING = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
+/** A flick faster than this (px/ms) dismisses or expands regardless of distance. */
+const FLICK_VELOCITY = 0.5;
+const SETTLE_MS = 320;
 
 const DETENT_HEIGHT: Record<SheetDetent, string> = {
   fitted: '',
@@ -40,19 +43,19 @@ const DETENT_HEIGHT: Record<SheetDetent, string> = {
   large: 'h-[calc(100dvh-var(--safe-top)-10px)]',
 };
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 interface SheetContent {
   title: string;
   leading?: ReactNode;
   trailing?: ReactNode;
   children: ReactNode;
+}
+
+interface DragState {
+  startY: number;
+  lastY: number;
+  lastTime: number;
+  velocity: number;
+  offset: number;
 }
 
 export function Sheet({
@@ -66,39 +69,43 @@ export function Sheet({
   detent = 'fitted',
 }: SheetProps) {
   // Stay mounted through the dismiss animation, showing the last open content.
-  const [rendered, setRendered] = useState(open);
-  const [closing, setClosing] = useState(false);
+  const { mounted, closing } = usePresence(open, DISMISS_MS);
   const [currentDetent, setCurrentDetent] = useState<SheetDetent>(detent);
-  const [dragOffset, setDragOffset] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const dragStartY = useRef<number | null>(null);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setCurrentDetent(detent);
+  }
+
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<DragState | null>(null);
+
   const lastContent = useRef<SheetContent>({ title, leading, trailing, children });
   if (open) {
     lastContent.current = { title, leading, trailing, children };
   }
 
-  useEffect(() => {
-    if (open) {
-      setRendered(true);
-      setClosing(false);
-      setDragOffset(0);
-      setCurrentDetent(detent);
-      return;
+  // Motion runs on the DOM directly: dragging doesn't re-render the sheet's
+  // content, and a dismiss continues from wherever the finger let go.
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    const scrim = scrimRef.current;
+    if (!sheet || !scrim) return;
+    if (closing) {
+      drag.current = null;
+      sheet.style.transition = `transform ${DISMISS_MS}ms ${DISMISS_EASE}`;
+      sheet.style.transform = 'translateY(100%)';
+      scrim.style.transition = `opacity ${DISMISS_MS}ms ${DISMISS_EASE}`;
+      scrim.style.opacity = '0';
+    } else {
+      // Opened (or reopened mid-dismiss): let the present animation run from scratch.
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+      scrim.style.transition = '';
+      scrim.style.opacity = '';
     }
-    if (!rendered) return;
-    if (prefersReducedMotion()) {
-      setRendered(false);
-      return;
-    }
-    setClosing(true);
-    const timer = window.setTimeout(() => {
-      setRendered(false);
-      setClosing(false);
-      setDragOffset(0);
-    }, DISMISS_MS);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- react to open changes only
-  }, [open]);
+  }, [mounted, closing]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,8 +123,15 @@ export function Sheet({
       if (!open || event.button !== 0) return;
       // Controls in the top bar keep working; only drags on the bar itself move the sheet.
       if ((event.target as HTMLElement).closest('button, a, input, select, textarea')) return;
-      dragStartY.current = event.clientY;
-      setDragging(true);
+      drag.current = {
+        startY: event.clientY,
+        lastY: event.clientY,
+        lastTime: event.timeStamp,
+        velocity: 0,
+        offset: 0,
+      };
+      if (sheetRef.current) sheetRef.current.style.transition = 'none';
+      if (scrimRef.current) scrimRef.current.style.transition = 'none';
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     [open],
@@ -125,69 +139,98 @@ export function Sheet({
 
   const handlePointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (dragStartY.current === null) return;
-      const dy = event.clientY - dragStartY.current;
-      // Only a medium sheet may be pulled up (towards large), and only a little rubber band.
-      setDragOffset(dy >= 0 ? dy : currentDetent === 'medium' ? Math.max(dy, -80) : dy / 6);
+      const state = drag.current;
+      const sheet = sheetRef.current;
+      if (!state || !sheet) return;
+
+      const elapsed = event.timeStamp - state.lastTime;
+      if (elapsed > 0) {
+        // Smoothed so one jittery sample can't decide a flick.
+        const instant = (event.clientY - state.lastY) / elapsed;
+        state.velocity = state.velocity * 0.4 + instant * 0.6;
+      }
+      state.lastY = event.clientY;
+      state.lastTime = event.timeStamp;
+
+      const dy = event.clientY - state.startY;
+      // Only a medium sheet may be pulled up (towards large); otherwise a little rubber band.
+      state.offset = dy >= 0 ? dy : currentDetent === 'medium' ? Math.max(dy, -80) : dy / 6;
+      sheet.style.transform = `translateY(${state.offset}px)`;
+
+      if (scrimRef.current) {
+        const progress = Math.min(Math.max(state.offset / sheet.offsetHeight, 0), 1);
+        scrimRef.current.style.opacity = String(1 - progress);
+      }
     },
     [currentDetent],
   );
 
   const handlePointerEnd = useCallback(() => {
-    if (dragStartY.current === null) return;
-    dragStartY.current = null;
-    setDragging(false);
-    const dy = dragOffset;
-    setDragOffset(0);
+    const state = drag.current;
+    if (!state) return;
+    drag.current = null;
+    const { offset: dy, velocity } = state;
 
-    if (dy <= -EXPAND_DISTANCE_PX && currentDetent === 'medium') {
-      setCurrentDetent('large');
+    const expand =
+      currentDetent === 'medium' &&
+      (dy <= -EXPAND_DISTANCE_PX || (velocity < -FLICK_VELOCITY && dy < 0));
+    const pulledDown = dy > DISMISS_DISTANCE_PX || (velocity > FLICK_VELOCITY && dy > 10);
+
+    if (pulledDown && !(detent === 'medium' && currentDetent === 'large')) {
+      // The closing layout effect animates off from the current position.
+      onClose();
       return;
     }
-    if (dy > DISMISS_DISTANCE_PX) {
-      if (detent === 'medium' && currentDetent === 'large') {
-        setCurrentDetent('medium');
-        return;
-      }
-      onClose();
-    }
-    // Otherwise spring back.
-  }, [currentDetent, detent, dragOffset, onClose]);
 
-  if (!rendered) return null;
+    // Settle: spring back into place, possibly at a new detent.
+    const sheet = sheetRef.current;
+    const scrim = scrimRef.current;
+    if (sheet) {
+      sheet.style.transition = `transform ${SETTLE_MS}ms ${SPRING_EASE}, height ${SETTLE_MS}ms ${SPRING_EASE}`;
+      sheet.style.transform = 'translateY(0)';
+    }
+    if (scrim) {
+      scrim.style.transition = `opacity ${SETTLE_MS}ms ${SPRING_EASE}`;
+      scrim.style.opacity = '';
+    }
+    if (expand) {
+      setCurrentDetent('large');
+    } else if (pulledDown) {
+      setCurrentDetent('medium');
+    }
+  }, [currentDetent, detent, onClose]);
+
+  if (!mounted) return null;
 
   const content = lastContent.current;
-  const transform = closing ? 'translateY(100%)' : `translateY(${dragOffset}px)`;
-  const transition = dragging
-    ? 'none'
-    : closing
-      ? `transform ${DISMISS_MS}ms ease-in`
-      : `transform ${DISMISS_MS}ms ${SPRING}, height ${DISMISS_MS}ms ${SPRING}`;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      className={cn(
+        'fixed inset-0 z-50 flex items-end justify-center sm:items-center',
+        closing && 'pointer-events-none',
+      )}
       role="dialog"
       aria-modal="true"
       aria-label={content.title}
       aria-hidden={closing || undefined}
     >
       <div
-        className={cn(
-          'scrim-present fixed inset-0 bg-[var(--scrim)] transition-opacity duration-[280ms]',
-          closing && 'opacity-0',
-        )}
+        ref={scrimRef}
+        className={cn('fixed inset-0 bg-[var(--scrim)]', !closing && 'scrim-present')}
         onClick={closing ? undefined : onClose}
         aria-hidden="true"
       />
       <div
+        ref={sheetRef}
         className={cn(
-          'sheet-present relative z-10 flex max-h-[calc(100dvh-var(--safe-top)-10px)] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[14px] bg-sheet shadow-2xl sm:rounded-[14px]',
+          'relative z-10 flex max-h-[calc(100dvh-var(--safe-top)-10px)] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[14px] bg-sheet shadow-2xl will-change-transform sm:rounded-[14px]',
+          // Dropped on close so a sheet dismissed mid-present doesn't fight the exit.
+          !closing && 'sheet-present',
           DETENT_HEIGHT[currentDetent],
-          closing && 'pointer-events-none',
           className,
         )}
-        style={{ paddingBottom: 'var(--safe-bottom)', transform, transition }}
+        style={{ paddingBottom: 'var(--safe-bottom)' }}
         data-detent={currentDetent}
       >
         {/* Grabber + navigation bar: drag here to dismiss (or resize a medium sheet) */}
