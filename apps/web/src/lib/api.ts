@@ -24,6 +24,8 @@ import type {
   RoutinesListResponse,
   ScheduleTimerPushRequest,
   ScheduleTimerPushResponse,
+  StrongImportConfirmResponse,
+  StrongImportPreviewResponse,
   SyncPullResponse,
   SyncPushRequest,
   VapidPublicKeyResponse,
@@ -68,6 +70,39 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   return data as T;
+}
+
+function parseFilenameFromDisposition(disposition: string | null, fallback: string): string {
+  if (!disposition) return fallback;
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return match?.[1] ?? fallback;
+}
+
+async function requestBlob(
+  url: string,
+  fallbackFilename: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(url, {
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as {
+      error?: { code?: string; message?: string };
+    } | null;
+    throw new ApiClientError(
+      res.status,
+      data?.error?.code ?? 'REQUEST_FAILED',
+      data?.error?.message ?? `Request failed (${res.status})`,
+    );
+  }
+
+  const blob = await res.blob();
+  const filename = parseFilenameFromDisposition(
+    res.headers.get('content-disposition'),
+    fallbackFilename,
+  );
+  return { blob, filename };
 }
 
 export const api = {
@@ -214,5 +249,27 @@ export const api = {
     return requestJson<CancelTimerPushResponse>(`/api/timers/${encodeURIComponent(timerId)}`, {
       method: 'DELETE',
     });
+  },
+
+  previewStrongCsvImport(csvText: string): Promise<StrongImportPreviewResponse> {
+    return requestJson<StrongImportPreviewResponse>('/api/import/strong-csv/preview', {
+      method: 'POST',
+      body: JSON.stringify({ csvText }),
+    });
+  },
+
+  confirmStrongCsvImport(csvText: string): Promise<StrongImportConfirmResponse> {
+    return requestJson<StrongImportConfirmResponse>('/api/import/strong-csv/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ csvText }),
+    });
+  },
+
+  exportWorkoutsCsv(): Promise<{ blob: Blob; filename: string }> {
+    return requestBlob('/api/export/csv', 'workouts-export.csv');
+  },
+
+  exportAccountJson(): Promise<{ blob: Blob; filename: string }> {
+    return requestBlob('/api/export/json', 'workouts-backup.json');
   },
 };

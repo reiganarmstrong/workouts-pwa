@@ -20,6 +20,7 @@ import {
   pushSubscriptionInputSchema,
   registerRequestSchema,
   scheduleTimerPushRequestSchema,
+  strongImportRequestSchema,
   syncPushRequestSchema,
 } from '@workouts/shared';
 import { and, count, desc, eq, sql } from 'drizzle-orm';
@@ -56,6 +57,12 @@ import {
 } from './db/schema.js';
 import { jsonError } from './http/errors.js';
 import type { VapidConfig } from './push/config.js';
+import {
+  confirmStrongCsvImport,
+  exportUserAccountJson,
+  exportUserWorkoutsCsv,
+  previewStrongCsvImport,
+} from './import-export/handlers.js';
 import { processSyncRequest } from './sync/engine.js';
 import { listActiveExercises } from './sync/exercises-handler.js';
 import { listActiveRoutinesAndFolders } from './sync/routines-handler.js';
@@ -1075,6 +1082,80 @@ export function createApp(config: AppConfig): Hono {
       .returning({ id: scheduledTimerPushes.id });
 
     return c.json({ ok: true, cancelled: updated.length > 0 }, 200);
+  });
+
+  app.post('/api/import/strong-csv/preview', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = strongImportRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        c,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid Strong CSV import payload',
+        parsed.error.flatten(),
+      );
+    }
+
+    const preview = await previewStrongCsvImport(config.db, user.id, parsed.data.csvText);
+    return c.json(preview, 200);
+  });
+
+  app.post('/api/import/strong-csv/confirm', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = strongImportRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        c,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid Strong CSV import payload',
+        parsed.error.flatten(),
+      );
+    }
+
+    const result = await confirmStrongCsvImport(config.db, user.id, parsed.data.csvText, now);
+    return c.json(result, 200);
+  });
+
+  app.get('/api/export/csv', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const csv = await exportUserWorkoutsCsv(config.db, user.id);
+    const dateStamp = now.toISOString().slice(0, 10);
+    c.header('Content-Type', 'text/csv; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="workouts-${dateStamp}.csv"`);
+    return c.body(csv, 200);
+  });
+
+  app.get('/api/export/json', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const bundle = await exportUserAccountJson(config.db, user.id, now);
+    const dateStamp = now.toISOString().slice(0, 10);
+    c.header('Content-Type', 'application/json; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="workouts-backup-${dateStamp}.json"`);
+    return c.body(JSON.stringify(bundle, null, 2), 200);
   });
 
   if (config.staticDir && fs.existsSync(config.staticDir)) {

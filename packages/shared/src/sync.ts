@@ -2,13 +2,20 @@ import { z } from 'zod';
 import { exerciseSchema } from './exercise.js';
 import { routineFolderSchema, routineSchema } from './routine.js';
 import { workoutSchema } from './workout.js';
+import { userPreferencesSchema } from './preferences.js';
 
 /**
  * Extensible list of synced entity types.
  * Tickets 05-09 can append 'folder', 'routine', 'workout', 'preference', etc.
  * and register matching handlers on the server and Dexie tables on the client.
  */
-export const SYNC_ENTITY_TYPES = ['exercise', 'routine_folder', 'routine', 'workout'] as const;
+export const SYNC_ENTITY_TYPES = [
+  'exercise',
+  'routine_folder',
+  'routine',
+  'workout',
+  'user_preferences',
+] as const;
 export const syncEntityTypeSchema = z.enum(SYNC_ENTITY_TYPES);
 export type SyncEntityType = z.infer<typeof syncEntityTypeSchema>;
 
@@ -48,6 +55,7 @@ export const syncChangesSchema = z.object({
   routineFolders: z.array(routineFolderSchema),
   routines: z.array(routineSchema),
   workouts: z.array(workoutSchema),
+  userPreferences: z.array(userPreferencesSchema),
 });
 export type SyncChanges = z.infer<typeof syncChangesSchema>;
 

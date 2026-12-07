@@ -10,6 +10,7 @@ import type {
 import {
   bigint,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -235,6 +236,27 @@ export const scheduledTimerPushes = pgTable(
   ],
 );
 
+export const userPreferences = pgTable(
+  'user_preferences',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    defaultUnit: text('default_unit').$type<WeightUnit>().notNull().default('lb'),
+    defaultRestTimerSeconds: integer('default_rest_timer_seconds').notNull().default(90),
+    barWeightLb: doublePrecision('bar_weight_lb').notNull().default(45),
+    barWeightKg: doublePrecision('bar_weight_kg').notNull().default(20),
+    platesLb: jsonb('plates_lb').$type<number[]>().notNull().default([45, 35, 25, 10, 5, 2.5]),
+    platesKg: jsonb('plates_kg')
+      .$type<number[]>()
+      .notNull()
+      .default([25, 20, 15, 10, 5, 2.5, 1.25]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('user_preferences_synced_at_idx').on(table.syncedAt)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
@@ -246,3 +268,4 @@ export type RoutineRow = typeof routines.$inferSelect;
 export type WorkoutRow = typeof workouts.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
 export type ScheduledTimerPushRow = typeof scheduledTimerPushes.$inferSelect;
+export type UserPreferencesRow = typeof userPreferences.$inferSelect;

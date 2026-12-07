@@ -31,6 +31,7 @@ import { workoutsDb } from '@/db/workouts-db';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { unlockAudioContext } from '@/lib/web-audio';
+import { useUserPreferences } from '@/sync/preferences-repo';
 import {
   cleanupOrphanWorkoutSupersets,
   createEmptyWorkoutSet,
@@ -45,6 +46,7 @@ import {
   useActiveWorkout,
   useElapsedSeconds,
 } from './ActiveWorkoutContext';
+import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import { RestTimerBar } from './RestTimerBar';
 
 const MANUAL_TIMER_PRESETS: Array<{ label: string; seconds: number }> = [
@@ -177,6 +179,7 @@ function groupExercisesForDisplay(items: WorkoutExercise[]): ExerciseDisplayGrou
 
 export function ActiveWorkoutSheet() {
   const { user } = useAuth();
+  const { preferences } = useUserPreferences();
   const {
     activeWorkout,
     isExpanded,
@@ -192,6 +195,12 @@ export function ActiveWorkoutSheet() {
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [manualTimerOpen, setManualTimerOpen] = useState(false);
+  const [plateCalcTarget, setPlateCalcTarget] = useState<{
+    weight: number | null;
+    unit: WeightUnit;
+    exerciseName: string | null;
+    applyTo?: { exerciseItemId: string; setId: string };
+  } | null>(null);
   const [setTypeTarget, setSetTypeTarget] = useState<{
     exerciseItemId: string;
     setId: string;
@@ -290,6 +299,20 @@ export function ActiveWorkoutSheet() {
     void updateActiveWorkout(user.id, fn);
   };
 
+  const openPlateCalculator = (target: {
+    weight: number | null;
+    unit: WeightUnit;
+    exerciseName: string | null;
+    applyTo?: { exerciseItemId: string; setId: string };
+  }) => {
+    setPlateCalcTarget(target);
+    extensions.onOpenPlateCalculator?.({
+      weight: target.weight,
+      unit: target.unit,
+      exerciseName: target.exerciseName ?? 'Plate calculator',
+    });
+  };
+
   const handleAddExercise = (exercise: Exercise) => {
     mutate((draft) => ({
       ...draft,
@@ -299,7 +322,7 @@ export function ActiveWorkoutSheet() {
           id: crypto.randomUUID(),
           exerciseId: exercise.id,
           sortOrder: draft.exercises.length,
-          restTimerSeconds: 90,
+          restTimerSeconds: preferences.defaultRestTimerSeconds,
           unitOverride: exercise.unitOverride ?? null,
           supersetGroupId: null,
           notes: null,
@@ -586,7 +609,7 @@ export function ActiveWorkoutSheet() {
   const renderExerciseBlock = (item: WorkoutExercise, index: number) => {
     const exercise = exerciseById.get(item.exerciseId);
     const trackingType: ExerciseTrackingType = exercise?.trackingType ?? 'weight_reps';
-    const unit: WeightUnit = item.unitOverride ?? exercise?.unitOverride ?? 'lb';
+    const unit: WeightUnit = item.unitOverride ?? exercise?.unitOverride ?? preferences.defaultUnit;
     const prevSets = previousByExerciseId.get(item.exerciseId) ?? [];
     const showNoteInput = Boolean(item.notes) || Boolean(visibleNotesIds[item.id]);
     const isBarbell = exercise?.equipment === 'barbell';
@@ -595,8 +618,8 @@ export function ActiveWorkoutSheet() {
 
     const gridColsClass =
       trackingType === 'duration'
-        ? 'grid-cols-[40px_1fr_76px_40px_44px]'
-        : 'grid-cols-[40px_1fr_68px_56px_40px_44px]';
+        ? 'grid-cols-[36px_1fr_76px_36px_40px]'
+        : 'grid-cols-[36px_1fr_82px_52px_36px_40px]';
 
     const heaviestPlannedWeight = item.sets.reduce<number | null>((max, s) => {
       if (s.weight === null) return max;
@@ -620,12 +643,12 @@ export function ActiveWorkoutSheet() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            {isBarbell && extensions.onOpenPlateCalculator ? (
+            {isBarbell ? (
               <button
                 type="button"
                 aria-label={`Plate calculator for ${exercise?.name ?? 'exercise'}`}
                 onClick={() =>
-                  extensions.onOpenPlateCalculator?.({
+                  openPlateCalculator({
                     weight: heaviestPlannedWeight,
                     unit,
                     exerciseName: exercise?.name ?? 'Exercise',
@@ -791,30 +814,47 @@ export function ActiveWorkoutSheet() {
                 trackingType === 'bodyweight' ||
                 trackingType === 'assisted_bodyweight' ? (
                   <>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={`Set ${setIndex + 1} weight in ${unit}`}
-                      placeholder={
-                        prevSet?.weight !== null && prevSet?.weight !== undefined
-                          ? formatNumberClean(prevSet.weight)
-                          : ''
-                      }
-                      value={weightValue}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setRawInputOverrides((prev) => ({ ...prev, [weightKey]: raw }));
-                        handleUpdateSet(item.id, set.id, { weight: parseNullableNumber(raw) });
-                      }}
-                      onBlur={() => {
-                        setRawInputOverrides((prev) => {
-                          const next = { ...prev };
-                          delete next[weightKey];
-                          return next;
-                        });
-                      }}
-                      className="h-[40px] w-full rounded-[8px] bg-fill-tertiary px-1.5 text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-tint"
-                    />
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={`Set ${setIndex + 1} weight in ${unit}`}
+                        placeholder={
+                          prevSet?.weight !== null && prevSet?.weight !== undefined
+                            ? formatNumberClean(prevSet.weight)
+                            : ''
+                        }
+                        value={weightValue}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setRawInputOverrides((prev) => ({ ...prev, [weightKey]: raw }));
+                          handleUpdateSet(item.id, set.id, { weight: parseNullableNumber(raw) });
+                        }}
+                        onBlur={() => {
+                          setRawInputOverrides((prev) => {
+                            const next = { ...prev };
+                            delete next[weightKey];
+                            return next;
+                          });
+                        }}
+                        className="h-[40px] w-full rounded-[8px] bg-fill-tertiary pl-1.5 pr-6 text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-tint"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Plate calculator for set ${setIndex + 1}`}
+                        onClick={() =>
+                          openPlateCalculator({
+                            weight: set.weight ?? prevSet?.weight ?? null,
+                            unit,
+                            exerciseName: exercise?.name ?? null,
+                            applyTo: { exerciseItemId: item.id, setId: set.id },
+                          })
+                        }
+                        className="absolute right-0.5 flex h-[36px] w-[24px] items-center justify-center rounded-[6px] text-label-tertiary active:bg-fill active:text-tint hover:text-tint cursor-pointer"
+                      >
+                        <Disc3 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -1019,6 +1059,20 @@ export function ActiveWorkoutSheet() {
             >
               <Timer className="h-5 w-5" strokeWidth={2.1} />
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                openPlateCalculator({
+                  weight: null,
+                  unit: preferences.defaultUnit,
+                  exerciseName: null,
+                })
+              }
+              aria-label="Plate calculator"
+              className="flex h-[44px] w-[44px] items-center justify-center text-tint active:opacity-60 cursor-pointer"
+            >
+              <Disc3 className="h-5 w-5" />
+            </button>
             {wakeLockSupported ? (
               <button
                 type="button"
@@ -1184,6 +1238,28 @@ export function ActiveWorkoutSheet() {
         onClose={() => setPickerOpen(false)}
         selectedExerciseIds={selectedExerciseIds}
         onSelectExercise={handleAddExercise}
+      />
+
+      {/* Plate Calculator Sheet */}
+      <PlateCalculatorSheet
+        open={plateCalcTarget !== null}
+        onClose={() => setPlateCalcTarget(null)}
+        initialWeight={plateCalcTarget?.weight ?? null}
+        initialUnit={plateCalcTarget?.unit ?? preferences.defaultUnit}
+        exerciseName={plateCalcTarget?.exerciseName ?? null}
+        onApplyWeight={
+          plateCalcTarget?.applyTo
+            ? (weight) => {
+                const { exerciseItemId, setId } = plateCalcTarget.applyTo!;
+                setRawInputOverrides((prev) => {
+                  const next = { ...prev };
+                  delete next[`${setId}:weight`];
+                  return next;
+                });
+                handleUpdateSet(exerciseItemId, setId, { weight });
+              }
+            : null
+        }
       />
 
       {/* Set Type Action Sheet */}
