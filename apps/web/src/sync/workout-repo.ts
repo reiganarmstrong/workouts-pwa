@@ -7,15 +7,9 @@ import type {
   WorkoutSet,
 } from '@workouts/shared';
 import { workoutsDb } from '@/db/workouts-db';
-import { syncEngine } from './sync-engine';
+import { commitLocalWrite, nextTimestamp, stageDelete, stageUpsert } from './outbox';
 
 const ACTIVE_WORKOUT_KEY = 'active' as const;
-
-function nextTimestamp(previousIso?: string): string {
-  const nowMs = Date.now();
-  const prevMs = previousIso ? Date.parse(previousIso) : 0;
-  return new Date(Math.max(nowMs, Number.isFinite(prevMs) ? prevMs + 1 : 0)).toISOString();
-}
 
 function defaultEmptyWorkoutName(now = new Date()): string {
   const hour = now.getHours();
@@ -260,47 +254,26 @@ export async function finishActiveWorkout(
   const workoutName = draft.name.trim() || defaultEmptyWorkoutName();
   const workoutNotes = draft.notes?.trim() ? draft.notes.trim() : null;
 
-  const workout: Workout = {
-    id: workoutId,
-    userId,
-    routineId: draft.routineId,
-    name: workoutName,
-    notes: workoutNotes,
-    startedAt: draft.startedAt,
-    completedAt: completedAtIso,
-    durationSeconds,
-    exercises: normalizedExercises,
-    updatedAt: completedAtIso,
-    deletedAt: null,
-  };
-
-  await workoutsDb.transaction(
-    'rw',
-    [workoutsDb.workouts, workoutsDb.routines, workoutsDb.activeWorkout, workoutsDb.outbox],
+  return commitLocalWrite(
+    [workoutsDb.workouts, workoutsDb.routines, workoutsDb.activeWorkout],
     async () => {
-      await workoutsDb.workouts.put(workout);
-      await workoutsDb.outbox.put({
-        id: crypto.randomUUID(),
-        entityType: 'workout',
-        entityId: workout.id,
-        operation: 'upsert',
-        payload: {
-          routineId: workout.routineId,
-          name: workout.name,
-          notes: workout.notes,
-          startedAt: workout.startedAt,
-          completedAt: workout.completedAt,
-          durationSeconds: workout.durationSeconds,
-          exercises: workout.exercises,
-        },
-        clientUpdatedAt: completedAtIso,
-        createdAt: completedAtIso,
+      const workout = await stageUpsert('workout', {
+        id: workoutId,
+        userId,
+        routineId: draft.routineId,
+        name: workoutName,
+        notes: workoutNotes,
+        startedAt: draft.startedAt,
+        completedAt: completedAtIso,
+        durationSeconds,
+        exercises: normalizedExercises,
+        updatedAt: completedAtIso,
+        deletedAt: null,
       });
 
       if (options.updateSourceRoutine && draft.routineId) {
         const sourceRoutine = await workoutsDb.routines.get(draft.routineId);
         if (sourceRoutine && sourceRoutine.userId === userId && sourceRoutine.deletedAt === null) {
-          const routineNow = nextTimestamp(sourceRoutine.updatedAt);
           const updatedRoutineExercises: RoutineExercise[] = normalizedExercises.map((ex, idx) => ({
             id: crypto.randomUUID(),
             exerciseId: ex.exerciseId,
@@ -320,37 +293,14 @@ export async function finishActiveWorkout(
             })),
           }));
 
-          const updatedRoutine: Routine = {
-            ...sourceRoutine,
-            exercises: updatedRoutineExercises,
-            updatedAt: routineNow,
-          };
-
-          await workoutsDb.routines.put(updatedRoutine);
-          await workoutsDb.outbox.put({
-            id: crypto.randomUUID(),
-            entityType: 'routine',
-            entityId: updatedRoutine.id,
-            operation: 'upsert',
-            payload: {
-              folderId: updatedRoutine.folderId,
-              name: updatedRoutine.name,
-              notes: updatedRoutine.notes,
-              sortOrder: updatedRoutine.sortOrder,
-              exercises: updatedRoutine.exercises,
-            },
-            clientUpdatedAt: routineNow,
-            createdAt: routineNow,
-          });
+          await stageUpsert('routine', { ...sourceRoutine, exercises: updatedRoutineExercises });
         }
       }
 
       await workoutsDb.activeWorkout.delete(ACTIVE_WORKOUT_KEY);
+      return workout;
     },
   );
-
-  syncEngine.scheduleSync();
-  return workout;
 }
 
 export async function discardActiveWorkout(): Promise<void> {
@@ -372,7 +322,6 @@ export async function updateCompletedWorkout(workout: Workout): Promise<Workout>
     throw new Error('Workout name is required');
   }
 
-  const now = nextTimestamp(existing.updatedAt);
   const normalizedExercises: WorkoutExercise[] = cleanupOrphanWorkoutSupersets(
     workout.exercises,
   ).map((ex, idx) => ({
@@ -382,41 +331,18 @@ export async function updateCompletedWorkout(workout: Workout): Promise<Workout>
     sets: ex.sets.map((set) => ({ ...set })),
   }));
 
-  const updated: Workout = {
-    ...existing,
-    name: trimmedName,
-    notes: workout.notes?.trim() ? workout.notes.trim() : null,
-    startedAt: workout.startedAt,
-    completedAt: workout.completedAt,
-    durationSeconds: Math.max(0, Math.round(workout.durationSeconds)),
-    exercises: normalizedExercises,
-    updatedAt: now,
-    deletedAt: null,
-  };
-
-  await workoutsDb.transaction('rw', [workoutsDb.workouts, workoutsDb.outbox], async () => {
-    await workoutsDb.workouts.put(updated);
-    await workoutsDb.outbox.put({
-      id: crypto.randomUUID(),
-      entityType: 'workout',
-      entityId: updated.id,
-      operation: 'upsert',
-      payload: {
-        routineId: updated.routineId,
-        name: updated.name,
-        notes: updated.notes,
-        startedAt: updated.startedAt,
-        completedAt: updated.completedAt,
-        durationSeconds: updated.durationSeconds,
-        exercises: updated.exercises,
-      },
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
-  return updated;
+  return commitLocalWrite([workoutsDb.workouts], () =>
+    stageUpsert('workout', {
+      ...existing,
+      name: trimmedName,
+      notes: workout.notes?.trim() ? workout.notes.trim() : null,
+      startedAt: workout.startedAt,
+      completedAt: workout.completedAt,
+      durationSeconds: Math.max(0, Math.round(workout.durationSeconds)),
+      exercises: normalizedExercises,
+      deletedAt: null,
+    }),
+  );
 }
 
 /**
@@ -429,24 +355,5 @@ export async function deleteCompletedWorkout(workoutId: string): Promise<void> {
     return;
   }
 
-  const now = nextTimestamp(existing.updatedAt);
-  const deleted: Workout = {
-    ...existing,
-    deletedAt: now,
-    updatedAt: now,
-  };
-
-  await workoutsDb.transaction('rw', [workoutsDb.workouts, workoutsDb.outbox], async () => {
-    await workoutsDb.workouts.put(deleted);
-    await workoutsDb.outbox.put({
-      id: crypto.randomUUID(),
-      entityType: 'workout',
-      entityId: workoutId,
-      operation: 'delete',
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
+  await commitLocalWrite([workoutsDb.workouts], () => stageDelete('workout', existing));
 }

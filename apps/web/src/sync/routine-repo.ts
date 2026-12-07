@@ -5,13 +5,7 @@ import type {
   RoutineUpsertPayload,
 } from '@workouts/shared';
 import { workoutsDb } from '@/db/workouts-db';
-import { syncEngine } from './sync-engine';
-
-function nextTimestamp(previousIso?: string): string {
-  const nowMs = Date.now();
-  const prevMs = previousIso ? Date.parse(previousIso) : 0;
-  return new Date(Math.max(nowMs, Number.isFinite(prevMs) ? prevMs + 1 : 0)).toISOString();
-}
+import { commitLocalWrite, stageDelete, stageUpsert } from './outbox';
 
 function normalizeExercises(exercises: RoutineExercise[]): RoutineExercise[] {
   return exercises.map((ex, idx) => ({
@@ -35,39 +29,16 @@ export async function createRoutineFolder(userId: string, name: string): Promise
       ? Math.max(...activeFolders.map((f) => f.sortOrder)) + 1
       : 0;
 
-  const now = nextTimestamp();
-  const id = crypto.randomUUID();
-  const mutationId = crypto.randomUUID();
-
-  const folder: RoutineFolder = {
-    id,
-    userId,
-    name: trimmed,
-    sortOrder: nextSortOrder,
-    isCollapsed: false,
-    updatedAt: now,
-    deletedAt: null,
-  };
-
-  await workoutsDb.transaction('rw', workoutsDb.routineFolders, workoutsDb.outbox, async () => {
-    await workoutsDb.routineFolders.put(folder);
-    await workoutsDb.outbox.put({
-      id: mutationId,
-      entityType: 'routine_folder',
-      entityId: id,
-      operation: 'upsert',
-      payload: {
-        name: folder.name,
-        sortOrder: folder.sortOrder,
-        isCollapsed: folder.isCollapsed,
-      },
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
-  return folder;
+  return commitLocalWrite([workoutsDb.routineFolders], () =>
+    stageUpsert('routine_folder', {
+      id: crypto.randomUUID(),
+      userId,
+      name: trimmed,
+      sortOrder: nextSortOrder,
+      isCollapsed: false,
+      deletedAt: null,
+    }),
+  );
 }
 
 export async function renameRoutineFolder(
@@ -85,33 +56,9 @@ export async function renameRoutineFolder(
     throw new Error('Folder not found');
   }
 
-  const now = nextTimestamp(existing.updatedAt);
-  const mutationId = crypto.randomUUID();
-  const updated: RoutineFolder = {
-    ...existing,
-    name: trimmed,
-    updatedAt: now,
-  };
-
-  await workoutsDb.transaction('rw', workoutsDb.routineFolders, workoutsDb.outbox, async () => {
-    await workoutsDb.routineFolders.put(updated);
-    await workoutsDb.outbox.put({
-      id: mutationId,
-      entityType: 'routine_folder',
-      entityId: folderId,
-      operation: 'upsert',
-      payload: {
-        name: updated.name,
-        sortOrder: updated.sortOrder,
-        isCollapsed: updated.isCollapsed,
-      },
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
-  return updated;
+  return commitLocalWrite([workoutsDb.routineFolders], () =>
+    stageUpsert('routine_folder', { ...existing, name: trimmed }),
+  );
 }
 
 export async function toggleRoutineFolderCollapsed(
@@ -123,33 +70,9 @@ export async function toggleRoutineFolderCollapsed(
     throw new Error('Folder not found');
   }
 
-  const now = nextTimestamp(existing.updatedAt);
-  const mutationId = crypto.randomUUID();
-  const updated: RoutineFolder = {
-    ...existing,
-    isCollapsed: !existing.isCollapsed,
-    updatedAt: now,
-  };
-
-  await workoutsDb.transaction('rw', workoutsDb.routineFolders, workoutsDb.outbox, async () => {
-    await workoutsDb.routineFolders.put(updated);
-    await workoutsDb.outbox.put({
-      id: mutationId,
-      entityType: 'routine_folder',
-      entityId: folderId,
-      operation: 'upsert',
-      payload: {
-        name: updated.name,
-        sortOrder: updated.sortOrder,
-        isCollapsed: updated.isCollapsed,
-      },
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
-  return updated;
+  return commitLocalWrite([workoutsDb.routineFolders], () =>
+    stageUpsert('routine_folder', { ...existing, isCollapsed: !existing.isCollapsed }),
+  );
 }
 
 export async function reorderRoutineFolder(
@@ -174,35 +97,13 @@ export async function reorderRoutineFolder(
   if (!moved) return;
   reordered.splice(swapIndex, 0, moved);
 
-  await workoutsDb.transaction('rw', workoutsDb.routineFolders, workoutsDb.outbox, async () => {
+  await commitLocalWrite([workoutsDb.routineFolders], async () => {
     for (let i = 0; i < reordered.length; i += 1) {
       const folder = reordered[i]!;
       if (folder.sortOrder === i) continue;
-
-      const now = nextTimestamp(folder.updatedAt);
-      const updated: RoutineFolder = {
-        ...folder,
-        sortOrder: i,
-        updatedAt: now,
-      };
-      await workoutsDb.routineFolders.put(updated);
-      await workoutsDb.outbox.put({
-        id: crypto.randomUUID(),
-        entityType: 'routine_folder',
-        entityId: updated.id,
-        operation: 'upsert',
-        payload: {
-          name: updated.name,
-          sortOrder: updated.sortOrder,
-          isCollapsed: updated.isCollapsed,
-        },
-        clientUpdatedAt: now,
-        createdAt: now,
-      });
+      await stageUpsert('routine_folder', { ...folder, sortOrder: i });
     }
   });
-
-  syncEngine.scheduleSync();
 }
 
 /**
@@ -227,57 +128,13 @@ export async function deleteRoutineFolder(userId: string, folderId: string): Pro
       ? Math.max(...topLevelRoutines.map((r) => r.sortOrder)) + 1
       : 0;
 
-  await workoutsDb.transaction(
-    'rw',
-    [workoutsDb.routineFolders, workoutsDb.routines, workoutsDb.outbox],
-    async () => {
-      for (const routine of affectedRoutines) {
-        const moveNow = nextTimestamp(routine.updatedAt);
-        const moved: Routine = {
-          ...routine,
-          folderId: null,
-          sortOrder: nextTopLevelSort,
-          updatedAt: moveNow,
-        };
-        nextTopLevelSort += 1;
-
-        await workoutsDb.routines.put(moved);
-        await workoutsDb.outbox.put({
-          id: crypto.randomUUID(),
-          entityType: 'routine',
-          entityId: moved.id,
-          operation: 'upsert',
-          payload: {
-            folderId: moved.folderId,
-            name: moved.name,
-            notes: moved.notes,
-            sortOrder: moved.sortOrder,
-            exercises: moved.exercises,
-          },
-          clientUpdatedAt: moveNow,
-          createdAt: moveNow,
-        });
-      }
-
-      const deleteNow = nextTimestamp(existing.updatedAt);
-      const tombstoned: RoutineFolder = {
-        ...existing,
-        updatedAt: deleteNow,
-        deletedAt: deleteNow,
-      };
-      await workoutsDb.routineFolders.put(tombstoned);
-      await workoutsDb.outbox.put({
-        id: crypto.randomUUID(),
-        entityType: 'routine_folder',
-        entityId: folderId,
-        operation: 'delete',
-        clientUpdatedAt: deleteNow,
-        createdAt: deleteNow,
-      });
-    },
-  );
-
-  syncEngine.scheduleSync();
+  await commitLocalWrite([workoutsDb.routineFolders, workoutsDb.routines], async () => {
+    for (const routine of affectedRoutines) {
+      await stageUpsert('routine', { ...routine, folderId: null, sortOrder: nextTopLevelSort });
+      nextTopLevelSort += 1;
+    }
+    await stageDelete('routine_folder', existing);
+  });
 }
 
 export async function createRoutine(
@@ -298,44 +155,20 @@ export async function createRoutine(
     sortOrder = siblings.length > 0 ? Math.max(...siblings.map((r) => r.sortOrder)) + 1 : 0;
   }
 
-  const now = nextTimestamp();
-  const id = crypto.randomUUID();
-  const mutationId = crypto.randomUUID();
   const exercises = normalizeExercises(input.exercises ?? []);
 
-  const routine: Routine = {
-    id,
-    userId,
-    folderId,
-    name: trimmed,
-    notes: input.notes?.trim() ? input.notes.trim() : null,
-    sortOrder,
-    exercises,
-    updatedAt: now,
-    deletedAt: null,
-  };
-
-  await workoutsDb.transaction('rw', workoutsDb.routines, workoutsDb.outbox, async () => {
-    await workoutsDb.routines.put(routine);
-    await workoutsDb.outbox.put({
-      id: mutationId,
-      entityType: 'routine',
-      entityId: id,
-      operation: 'upsert',
-      payload: {
-        folderId: routine.folderId,
-        name: routine.name,
-        notes: routine.notes,
-        sortOrder: routine.sortOrder,
-        exercises: routine.exercises,
-      },
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
-  return routine;
+  return commitLocalWrite([workoutsDb.routines], () =>
+    stageUpsert('routine', {
+      id: crypto.randomUUID(),
+      userId,
+      folderId,
+      name: trimmed,
+      notes: input.notes?.trim() ? input.notes.trim() : null,
+      sortOrder,
+      exercises,
+      deletedAt: null,
+    }),
+  );
 }
 
 export async function updateRoutine(
@@ -362,41 +195,18 @@ export async function updateRoutine(
     sortOrder = siblings.length > 0 ? Math.max(...siblings.map((r) => r.sortOrder)) + 1 : 0;
   }
 
-  const now = nextTimestamp(existing.updatedAt);
-  const mutationId = crypto.randomUUID();
   const exercises = normalizeExercises(input.exercises ?? []);
 
-  const updated: Routine = {
-    ...existing,
-    folderId,
-    name: trimmed,
-    notes: input.notes?.trim() ? input.notes.trim() : null,
-    sortOrder,
-    exercises,
-    updatedAt: now,
-  };
-
-  await workoutsDb.transaction('rw', workoutsDb.routines, workoutsDb.outbox, async () => {
-    await workoutsDb.routines.put(updated);
-    await workoutsDb.outbox.put({
-      id: mutationId,
-      entityType: 'routine',
-      entityId: routineId,
-      operation: 'upsert',
-      payload: {
-        folderId: updated.folderId,
-        name: updated.name,
-        notes: updated.notes,
-        sortOrder: updated.sortOrder,
-        exercises: updated.exercises,
-      },
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
-  return updated;
+  return commitLocalWrite([workoutsDb.routines], () =>
+    stageUpsert('routine', {
+      ...existing,
+      folderId,
+      name: trimmed,
+      notes: input.notes?.trim() ? input.notes.trim() : null,
+      sortOrder,
+      exercises,
+    }),
+  );
 }
 
 export async function duplicateRoutine(userId: string, routineId: string): Promise<Routine> {
@@ -491,37 +301,13 @@ export async function reorderRoutine(
   if (!moved) return;
   reordered.splice(swapIndex, 0, moved);
 
-  await workoutsDb.transaction('rw', workoutsDb.routines, workoutsDb.outbox, async () => {
+  await commitLocalWrite([workoutsDb.routines], async () => {
     for (let i = 0; i < reordered.length; i += 1) {
       const routine = reordered[i]!;
       if (routine.sortOrder === i) continue;
-
-      const now = nextTimestamp(routine.updatedAt);
-      const updated: Routine = {
-        ...routine,
-        sortOrder: i,
-        updatedAt: now,
-      };
-      await workoutsDb.routines.put(updated);
-      await workoutsDb.outbox.put({
-        id: crypto.randomUUID(),
-        entityType: 'routine',
-        entityId: updated.id,
-        operation: 'upsert',
-        payload: {
-          folderId: updated.folderId,
-          name: updated.name,
-          notes: updated.notes,
-          sortOrder: updated.sortOrder,
-          exercises: updated.exercises,
-        },
-        clientUpdatedAt: now,
-        createdAt: now,
-      });
+      await stageUpsert('routine', { ...routine, sortOrder: i });
     }
   });
-
-  syncEngine.scheduleSync();
 }
 
 export async function deleteRoutine(userId: string, routineId: string): Promise<void> {
@@ -530,24 +316,5 @@ export async function deleteRoutine(userId: string, routineId: string): Promise<
     return;
   }
 
-  const now = nextTimestamp(existing.updatedAt);
-  const tombstoned: Routine = {
-    ...existing,
-    updatedAt: now,
-    deletedAt: now,
-  };
-
-  await workoutsDb.transaction('rw', workoutsDb.routines, workoutsDb.outbox, async () => {
-    await workoutsDb.routines.put(tombstoned);
-    await workoutsDb.outbox.put({
-      id: crypto.randomUUID(),
-      entityType: 'routine',
-      entityId: routineId,
-      operation: 'delete',
-      clientUpdatedAt: now,
-      createdAt: now,
-    });
-  });
-
-  syncEngine.scheduleSync();
+  await commitLocalWrite([workoutsDb.routines], () => stageDelete('routine', existing));
 }
