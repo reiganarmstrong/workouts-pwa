@@ -251,6 +251,10 @@
   body,
   #root {
     height: 100dvh;
+    /* The document never scrolls: each screen scrolls its own container. Without
+       this, iOS hands a swipe that starts at a list's edge to the page behind it,
+       so the list sticks and the fixed bars jitter. */
+    overflow: hidden;
     overscroll-behavior-y: none;
     background-color: var(--system-grouped-background);
     color: var(--label);

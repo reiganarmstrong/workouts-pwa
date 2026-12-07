@@ -147,7 +147,7 @@ export function LargeTitleScreen({
 
       <main
         ref={scrollRef}
-        className="flex-1 overflow-y-auto"
+        className="flex-1 overflow-y-auto overscroll-y-contain"
         style={{
           paddingTop: 'calc(var(--safe-top) + var(--nav-h))',
           paddingBottom: 'calc(var(--tab-h) + var(--safe-bottom) + var(--accessory-h) + 24px)',

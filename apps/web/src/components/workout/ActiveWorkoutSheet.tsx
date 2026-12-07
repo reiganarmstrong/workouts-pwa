@@ -1104,7 +1104,7 @@ export function ActiveWorkoutSheet() {
         onScroll={(event) => {
           bodyScrollTop.current = event.currentTarget.scrollTop;
         }}
-        className="flex-1 overflow-y-auto"
+        className="flex-1 overflow-y-auto overscroll-y-contain"
         style={{
           paddingTop: 'calc(var(--safe-top) + var(--nav-h))',
           paddingBottom: 'calc(var(--safe-bottom) + 96px)',

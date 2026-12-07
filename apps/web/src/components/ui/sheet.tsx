@@ -255,7 +255,7 @@ export function Sheet({
         </div>
 
         {/* Scrollable sheet body */}
-        <div className="flex-1 overflow-y-auto pb-6">{content.children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-y-contain pb-6">{content.children}</div>
       </div>
     </div>
   );
