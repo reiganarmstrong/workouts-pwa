@@ -8,6 +8,7 @@ import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { routines, workouts, type WorkoutRow } from '../db/schema.js';
 import type { DbOrTx } from './exercises-handler.js';
+import { applyLwwMutation } from './lww.js';
 
 export function serializeWorkout(row: WorkoutRow): Workout {
   return {
@@ -25,164 +26,47 @@ export function serializeWorkout(row: WorkoutRow): Workout {
   };
 }
 
-export async function applyWorkoutMutation(
+export function applyWorkoutMutation(
   tx: DbOrTx,
   userId: string,
   mutation: SyncMutation,
   serverNow: Date,
 ): Promise<SyncMutationResult> {
-  const clientUpdatedAt = new Date(mutation.clientUpdatedAt);
-  const [existing] = await tx
-    .select()
-    .from(workouts)
-    .where(eq(workouts.id, mutation.entityId))
-    .for('update')
-    .limit(1);
+  return applyLwwMutation(tx, {
+    table: workouts,
+    userId,
+    mutation,
+    serverNow,
+    upsert: async (payload) => {
+      const parsed = workoutUpsertPayloadSchema.safeParse(payload);
+      if (!parsed.success) return { reject: 'INVALID_PAYLOAD' };
+      const data = parsed.data;
 
-  if (existing) {
-    if (existing.userId !== userId) {
-      return {
-        mutationId: mutation.id,
-        entityType: 'workout',
-        entityId: mutation.entityId,
-        status: 'rejected',
-        reason: 'FORBIDDEN',
-      };
-    }
-
-    if (existing.deletedAt !== null) {
-      if (mutation.operation === 'upsert') {
-        return {
-          mutationId: mutation.id,
-          entityType: 'workout',
-          entityId: mutation.entityId,
-          status: 'stale_ignored',
-          reason: 'TOMBSTONE_DELETED',
-        };
+      // A routine reference to a missing routine is dropped; a foreign one is refused.
+      let routineId: string | null = data.routineId;
+      if (routineId !== null) {
+        const [routine] = await tx
+          .select({ id: routines.id, userId: routines.userId })
+          .from(routines)
+          .where(eq(routines.id, routineId))
+          .limit(1);
+        if (!routine) routineId = null;
+        else if (routine.userId !== userId) return { reject: 'FORBIDDEN' };
       }
+
       return {
-        mutationId: mutation.id,
-        entityType: 'workout',
-        entityId: mutation.entityId,
-        status: 'applied',
+        values: {
+          routineId,
+          name: data.name,
+          notes: data.notes,
+          startedAt: new Date(data.startedAt),
+          completedAt: new Date(data.completedAt),
+          durationSeconds: data.durationSeconds,
+          exercises: data.exercises,
+        },
       };
-    }
-
-    const existingMs = existing.updatedAt.getTime();
-    const incomingMs = clientUpdatedAt.getTime();
-    if (incomingMs < existingMs || (incomingMs === existingMs && mutation.operation === 'upsert')) {
-      return {
-        mutationId: mutation.id,
-        entityType: 'workout',
-        entityId: mutation.entityId,
-        status: 'stale_ignored',
-        reason: 'STALE_TIMESTAMP',
-      };
-    }
-  }
-
-  if (mutation.operation === 'delete') {
-    if (!existing) {
-      return {
-        mutationId: mutation.id,
-        entityType: 'workout',
-        entityId: mutation.entityId,
-        status: 'applied',
-      };
-    }
-
-    await tx
-      .update(workouts)
-      .set({
-        updatedAt: clientUpdatedAt,
-        syncedAt: serverNow,
-        deletedAt: clientUpdatedAt,
-      })
-      .where(eq(workouts.id, mutation.entityId));
-
-    return {
-      mutationId: mutation.id,
-      entityType: 'workout',
-      entityId: mutation.entityId,
-      status: 'applied',
-    };
-  }
-
-  const parsedPayload = workoutUpsertPayloadSchema.safeParse(mutation.payload);
-  if (!parsedPayload.success) {
-    return {
-      mutationId: mutation.id,
-      entityType: 'workout',
-      entityId: mutation.entityId,
-      status: 'rejected',
-      reason: 'INVALID_PAYLOAD',
-    };
-  }
-
-  const data = parsedPayload.data;
-  let resolvedRoutineId: string | null = data.routineId;
-
-  if (resolvedRoutineId !== null) {
-    const [routine] = await tx
-      .select({ id: routines.id, userId: routines.userId })
-      .from(routines)
-      .where(eq(routines.id, resolvedRoutineId))
-      .limit(1);
-
-    if (!routine) {
-      resolvedRoutineId = null;
-    } else if (routine.userId !== userId) {
-      return {
-        mutationId: mutation.id,
-        entityType: 'workout',
-        entityId: mutation.entityId,
-        status: 'rejected',
-        reason: 'FORBIDDEN',
-      };
-    }
-  }
-
-  const startedAt = new Date(data.startedAt);
-  const completedAt = new Date(data.completedAt);
-
-  if (!existing) {
-    await tx.insert(workouts).values({
-      id: mutation.entityId,
-      userId,
-      routineId: resolvedRoutineId,
-      name: data.name,
-      notes: data.notes,
-      startedAt,
-      completedAt,
-      durationSeconds: data.durationSeconds,
-      exercises: data.exercises,
-      updatedAt: clientUpdatedAt,
-      syncedAt: serverNow,
-      deletedAt: null,
-    });
-  } else {
-    await tx
-      .update(workouts)
-      .set({
-        routineId: resolvedRoutineId,
-        name: data.name,
-        notes: data.notes,
-        startedAt,
-        completedAt,
-        durationSeconds: data.durationSeconds,
-        exercises: data.exercises,
-        updatedAt: clientUpdatedAt,
-        syncedAt: serverNow,
-      })
-      .where(eq(workouts.id, mutation.entityId));
-  }
-
-  return {
-    mutationId: mutation.id,
-    entityType: 'workout',
-    entityId: mutation.entityId,
-    status: 'applied',
-  };
+    },
+  });
 }
 
 export async function pullWorkoutChanges(

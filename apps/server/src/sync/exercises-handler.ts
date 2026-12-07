@@ -7,6 +7,7 @@ import {
 import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { exercises, type ExerciseRow } from '../db/schema.js';
+import { applyLwwMutation } from './lww.js';
 
 export type DbOrTx = Parameters<Parameters<Database['transaction']>[0]>[0] | Database;
 
@@ -26,164 +27,36 @@ export function serializeExercise(row: ExerciseRow): Exercise {
   };
 }
 
-export async function applyExerciseMutation(
+export function applyExerciseMutation(
   tx: DbOrTx,
   userId: string,
   mutation: SyncMutation,
   serverNow: Date,
 ): Promise<SyncMutationResult> {
-  const clientUpdatedAt = new Date(mutation.clientUpdatedAt);
-  const [existing] = await tx
-    .select()
-    .from(exercises)
-    .where(eq(exercises.id, mutation.entityId))
-    .for('update')
-    .limit(1);
-
-  if (existing) {
-    if (existing.isBuiltIn) {
+  return applyLwwMutation(tx, {
+    table: exercises,
+    userId,
+    mutation,
+    serverNow,
+    // Built-in exercises are shared by every user and never change through sync.
+    guard: (existing) => (existing.isBuiltIn ? 'BUILT_IN_IMMUTABLE' : null),
+    upsert: async (payload) => {
+      const parsed = exerciseUpsertPayloadSchema.safeParse(payload);
+      if (!parsed.success) return { reject: 'INVALID_PAYLOAD' };
+      const data = parsed.data;
       return {
-        mutationId: mutation.id,
-        entityType: 'exercise',
-        entityId: mutation.entityId,
-        status: 'rejected',
-        reason: 'BUILT_IN_IMMUTABLE',
+        values: {
+          name: data.name,
+          muscleGroup: data.muscleGroup,
+          equipment: data.equipment,
+          trackingType: data.trackingType,
+          unitOverride: data.unitOverride,
+          notes: data.notes,
+        },
+        insertOnly: { slug: null, isBuiltIn: false },
       };
-    }
-
-    if (existing.userId !== userId) {
-      return {
-        mutationId: mutation.id,
-        entityType: 'exercise',
-        entityId: mutation.entityId,
-        status: 'rejected',
-        reason: 'FORBIDDEN',
-      };
-    }
-
-    // Soft-delete tombstone is sticky: deleted items never resurrect.
-    if (existing.deletedAt !== null) {
-      if (mutation.operation === 'upsert') {
-        return {
-          mutationId: mutation.id,
-          entityType: 'exercise',
-          entityId: mutation.entityId,
-          status: 'stale_ignored',
-          reason: 'TOMBSTONE_DELETED',
-        };
-      }
-      // Already deleted; idempotent delete
-      return {
-        mutationId: mutation.id,
-        entityType: 'exercise',
-        entityId: mutation.entityId,
-        status: 'applied',
-      };
-    }
-
-    // Last-Write-Wins timestamp comparison
-    const existingMs = existing.updatedAt.getTime();
-    const incomingMs = clientUpdatedAt.getTime();
-    if (incomingMs < existingMs) {
-      return {
-        mutationId: mutation.id,
-        entityType: 'exercise',
-        entityId: mutation.entityId,
-        status: 'stale_ignored',
-        reason: 'STALE_TIMESTAMP',
-      };
-    }
-    if (incomingMs === existingMs && mutation.operation === 'upsert') {
-      return {
-        mutationId: mutation.id,
-        entityType: 'exercise',
-        entityId: mutation.entityId,
-        status: 'stale_ignored',
-        reason: 'STALE_TIMESTAMP',
-      };
-    }
-  }
-
-  if (mutation.operation === 'delete') {
-    if (!existing) {
-      // Never existed on server (e.g. created and deleted offline before syncing)
-      return {
-        mutationId: mutation.id,
-        entityType: 'exercise',
-        entityId: mutation.entityId,
-        status: 'applied',
-      };
-    }
-
-    await tx
-      .update(exercises)
-      .set({
-        updatedAt: clientUpdatedAt,
-        syncedAt: serverNow,
-        deletedAt: clientUpdatedAt,
-      })
-      .where(eq(exercises.id, mutation.entityId));
-
-    return {
-      mutationId: mutation.id,
-      entityType: 'exercise',
-      entityId: mutation.entityId,
-      status: 'applied',
-    };
-  }
-
-  // Upsert operation
-  const parsedPayload = exerciseUpsertPayloadSchema.safeParse(mutation.payload);
-  if (!parsedPayload.success) {
-    return {
-      mutationId: mutation.id,
-      entityType: 'exercise',
-      entityId: mutation.entityId,
-      status: 'rejected',
-      reason: 'INVALID_PAYLOAD',
-    };
-  }
-
-  const data = parsedPayload.data;
-
-  if (!existing) {
-    await tx.insert(exercises).values({
-      id: mutation.entityId,
-      slug: null,
-      userId,
-      name: data.name,
-      muscleGroup: data.muscleGroup,
-      equipment: data.equipment,
-      trackingType: data.trackingType,
-      unitOverride: data.unitOverride,
-      notes: data.notes,
-      isBuiltIn: false,
-      updatedAt: clientUpdatedAt,
-      syncedAt: serverNow,
-      deletedAt: null,
-    });
-  } else {
-    await tx
-      .update(exercises)
-      .set({
-        name: data.name,
-        muscleGroup: data.muscleGroup,
-        equipment: data.equipment,
-        trackingType: data.trackingType,
-        unitOverride: data.unitOverride,
-        notes: data.notes,
-        updatedAt: clientUpdatedAt,
-        syncedAt: serverNow,
-      })
-      .where(eq(exercises.id, mutation.entityId));
-  }
-
-  return {
-    mutationId: mutation.id,
-    entityType: 'exercise',
-    entityId: mutation.entityId,
-    status: 'applied',
-  };
+    },
+  });
 }
 
 export async function pullExerciseChanges(
