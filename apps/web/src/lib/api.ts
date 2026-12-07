@@ -26,6 +26,7 @@ import type {
   ScheduleTimerPushResponse,
   StrongImportConfirmResponse,
   StrongImportPreviewResponse,
+  StrongImportRequest,
   SyncPullResponse,
   SyncPushRequest,
   VapidPublicKeyResponse,
@@ -103,6 +104,20 @@ async function requestBlob(
     fallbackFilename,
   );
   return { blob, filename };
+}
+
+/**
+ * Strong writes wall-clock times in the phone's zone, so imports and exports use this device's
+ * zone. The UTC offset is a fallback for browsers without an IANA zone.
+ */
+function deviceTimeZone(): { timeZone?: string; utcOffsetMinutes: number } {
+  let timeZone: string | undefined;
+  try {
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    timeZone = undefined;
+  }
+  return { timeZone, utcOffsetMinutes: -new Date().getTimezoneOffset() };
 }
 
 export const api = {
@@ -251,22 +266,28 @@ export const api = {
     });
   },
 
-  previewStrongCsvImport(csvText: string): Promise<StrongImportPreviewResponse> {
+  previewStrongCsvImport(
+    request: Omit<StrongImportRequest, 'timeZone' | 'utcOffsetMinutes'>,
+  ): Promise<StrongImportPreviewResponse> {
     return requestJson<StrongImportPreviewResponse>('/api/import/strong-csv/preview', {
       method: 'POST',
-      body: JSON.stringify({ csvText }),
+      body: JSON.stringify({ ...request, ...deviceTimeZone() }),
     });
   },
 
-  confirmStrongCsvImport(csvText: string): Promise<StrongImportConfirmResponse> {
+  confirmStrongCsvImport(
+    request: Omit<StrongImportRequest, 'timeZone' | 'utcOffsetMinutes'>,
+  ): Promise<StrongImportConfirmResponse> {
     return requestJson<StrongImportConfirmResponse>('/api/import/strong-csv/confirm', {
       method: 'POST',
-      body: JSON.stringify({ csvText }),
+      body: JSON.stringify({ ...request, ...deviceTimeZone() }),
     });
   },
 
   exportWorkoutsCsv(): Promise<{ blob: Blob; filename: string }> {
-    return requestBlob('/api/export/csv', 'workouts-export.csv');
+    const { timeZone } = deviceTimeZone();
+    const query = timeZone ? `?tz=${encodeURIComponent(timeZone)}` : '';
+    return requestBlob(`/api/export/csv${query}`, 'workouts-export.csv');
   },
 
   exportAccountJson(): Promise<{ blob: Blob; filename: string }> {

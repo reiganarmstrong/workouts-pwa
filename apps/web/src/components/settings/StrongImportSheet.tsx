@@ -1,7 +1,15 @@
 import {
+  REQUIRED_STRONG_CSV_FIELDS,
+  STRONG_CSV_FIELDS,
+  STRONG_CSV_FIELD_LABELS,
   TRACKING_TYPE_LABELS,
+  inspectStrongCsvColumns,
+  type StrongCsvColumnInspection,
+  type StrongCsvColumnMapping,
+  type StrongCsvField,
   type StrongImportConfirmResponse,
   type StrongImportPreviewResponse,
+  type WeightUnit,
 } from '@workouts/shared';
 import { CheckCircle2, FileUp, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -12,6 +20,7 @@ import {
   InsetGroupHeader,
   InsetRow,
 } from '@/components/ui/grouped-list';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Sheet } from '@/components/ui/sheet';
 import { ApiClientError, api } from '@/lib/api';
 import { syncEngine } from '@/sync/sync-engine';
@@ -20,6 +29,18 @@ export interface StrongImportSheetProps {
   open: boolean;
   onClose: () => void;
   onImported?: (result: StrongImportConfirmResponse) => void;
+}
+
+/** Required fields first, then the optional ones in their natural order. */
+const MAPPING_FIELD_ORDER: readonly StrongCsvField[] = [
+  ...REQUIRED_STRONG_CSV_FIELDS,
+  ...STRONG_CSV_FIELDS.filter((field) => !REQUIRED_STRONG_CSV_FIELDS.includes(field)),
+];
+
+interface ColumnMappingState {
+  inspection: StrongCsvColumnInspection;
+  mapping: StrongCsvColumnMapping;
+  weightUnit: WeightUnit;
 }
 
 function formatDateRange(earliest: string | null, latest: string | null): string {
@@ -43,8 +64,17 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Set when auto-detection missed required columns; the user maps them before preview. */
+  const [columnMapping, setColumnMapping] = useState<ColumnMappingState | null>(null);
+  /** Mapping options sent with preview/confirm once the user has mapped columns. */
+  const [mappedRequest, setMappedRequest] = useState<{
+    columnMapping: StrongCsvColumnMapping;
+    weightUnit: WeightUnit;
+  } | null>(null);
 
   const resetState = () => {
+    setColumnMapping(null);
+    setMappedRequest(null);
     setFileName(null);
     setCsvText(null);
     setPreview(null);
@@ -68,12 +98,19 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
     setResult(null);
     setPreview(null);
     setFileName(file.name);
+    setColumnMapping(null);
+    setMappedRequest(null);
     setLoadingPreview(true);
 
     try {
       const text = await file.text();
       setCsvText(text);
-      const previewRes = await api.previewStrongCsvImport(text);
+      const inspection = inspectStrongCsvColumns(text);
+      if (inspection.headers.length > 0 && inspection.missingRequired.length > 0) {
+        setColumnMapping({ inspection, mapping: inspection.mapping, weightUnit: 'lb' });
+        return;
+      }
+      const previewRes = await api.previewStrongCsvImport({ csvText: text });
       setPreview(previewRes);
     } catch (err) {
       setError(
@@ -86,13 +123,34 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
     }
   };
 
+  const handleMappedPreview = async () => {
+    if (!csvText || !columnMapping) return;
+    const request = {
+      columnMapping: Object.fromEntries(
+        MAPPING_FIELD_ORDER.map((field) => [field, columnMapping.mapping[field] ?? '']),
+      ) as StrongCsvColumnMapping,
+      weightUnit: columnMapping.weightUnit,
+    };
+    setError(null);
+    setLoadingPreview(true);
+    try {
+      setPreview(await api.previewStrongCsvImport({ csvText, ...request }));
+      setMappedRequest(request);
+      setColumnMapping(null);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not preview that CSV file.');
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
   const handleConfirmImport = async () => {
     if (!csvText || !preview || preview.workoutsCount === 0) return;
     setImporting(true);
     setError(null);
 
     try {
-      const confirmRes = await api.confirmStrongCsvImport(csvText);
+      const confirmRes = await api.confirmStrongCsvImport({ csvText, ...mappedRequest });
       await syncEngine.syncNow();
       setResult(confirmRes);
       onImported?.(confirmRes);
@@ -118,7 +176,7 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
         </Button>
       }
       trailing={
-        preview && !result ? (
+        (preview || columnMapping) && !result ? (
           <Button
             variant="plain"
             onClick={() => fileInputRef.current?.click()}
@@ -164,6 +222,13 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
             </Button>
           </div>
         </div>
+      ) : columnMapping ? (
+        <ColumnMappingStep
+          state={columnMapping}
+          onChange={setColumnMapping}
+          onContinue={() => void handleMappedPreview()}
+          loading={loadingPreview}
+        />
       ) : !preview ? (
         <div className="pt-4">
           <InsetGroup>
@@ -357,5 +422,89 @@ export function StrongImportSheet({ open, onClose, onImported }: StrongImportShe
         </p>
       ) : null}
     </Sheet>
+  );
+}
+
+interface ColumnMappingStepProps {
+  state: ColumnMappingState;
+  onChange: (next: ColumnMappingState) => void;
+  onContinue: () => void;
+  loading: boolean;
+}
+
+function ColumnMappingStep({ state, onChange, onContinue, loading }: ColumnMappingStepProps) {
+  const { inspection, mapping, weightUnit } = state;
+  const missingRequired = REQUIRED_STRONG_CSV_FIELDS.filter((field) => !mapping[field]);
+  const weightHeader = mapping.weight ?? '';
+  const weightHeaderNamesUnit = /\((kg|lbs?)\)/i.test(weightHeader);
+
+  const setField = (field: StrongCsvField, header: string) => {
+    const next = { ...mapping };
+    if (header) next[field] = header;
+    else delete next[field];
+    onChange({ ...state, mapping: next });
+  };
+
+  return (
+    <div className="pt-2" data-testid="strong-column-mapping">
+      <InsetGroupHeader>Match columns</InsetGroupHeader>
+      <InsetGroup>
+        {MAPPING_FIELD_ORDER.map((field) => {
+          const required = REQUIRED_STRONG_CSV_FIELDS.includes(field);
+          return (
+            <InsetRow
+              key={field}
+              trailing={
+                <select
+                  aria-label={`Column for ${STRONG_CSV_FIELD_LABELS[field]}`}
+                  value={mapping[field] ?? ''}
+                  onChange={(e) => setField(field, e.target.value)}
+                  className="max-w-[170px] cursor-pointer truncate bg-transparent text-right text-body text-tint focus:outline-none"
+                >
+                  <option value="">{required ? 'Choose…' : 'None'}</option>
+                  {inspection.headers.map((header) => (
+                    <option key={header} value={header}>
+                      {header}
+                    </option>
+                  ))}
+                </select>
+              }
+            >
+              <span className="text-body text-label">
+                {STRONG_CSV_FIELD_LABELS[field]}
+                {required ? <span className="text-label-secondary"> (required)</span> : null}
+              </span>
+            </InsetRow>
+          );
+        })}
+      </InsetGroup>
+      <InsetGroupFooter>
+        Some columns couldn&apos;t be recognized automatically. Choose which column holds each
+        value. Date and exercise name are required.
+      </InsetGroupFooter>
+
+      {weightHeader && !weightHeaderNamesUnit ? (
+        <>
+          <InsetGroupHeader>Weight unit</InsetGroupHeader>
+          <div className="px-4">
+            <SegmentedControl
+              ariaLabel="Weight unit in this file"
+              value={weightUnit}
+              onChange={(unit) => onChange({ ...state, weightUnit: unit })}
+              options={[
+                { value: 'lb', label: 'lb' },
+                { value: 'kg', label: 'kg' },
+              ]}
+            />
+          </div>
+        </>
+      ) : null}
+
+      <div className="px-4 pt-5">
+        <Button fullWidth disabled={missingRequired.length > 0 || loading} onClick={onContinue}>
+          {loading ? 'Analyzing CSV…' : 'Continue'}
+        </Button>
+      </div>
+    </div>
   );
 }

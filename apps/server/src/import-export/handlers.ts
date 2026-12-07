@@ -6,7 +6,9 @@ import {
   serializeWorkoutsToStrongCsv,
   type AccountExportBundle,
   type ParsedStrongSet,
+  type StrongCsvTimeOptions,
   type StrongImportConfirmResponse,
+  type StrongImportRequest,
   type StrongImportExerciseMatch,
   type StrongImportNewExercise,
   type StrongImportPreviewResponse,
@@ -76,9 +78,10 @@ async function loadExistingWorkoutFingerprints(
 export async function previewStrongCsvImport(
   db: Database,
   userId: string,
-  csvText: string,
+  request: StrongImportRequest,
 ): Promise<StrongImportPreviewResponse> {
-  const parsed = parseStrongCsv(csvText);
+  const { csvText, ...options } = request;
+  const parsed = parseStrongCsv(csvText, options);
   const [exerciseByName, existingFingerprints] = await Promise.all([
     loadActiveExerciseMap(db, userId),
     loadExistingWorkoutFingerprints(db, userId),
@@ -164,10 +167,11 @@ export async function previewStrongCsvImport(
 export async function confirmStrongCsvImport(
   db: Database,
   userId: string,
-  csvText: string,
+  request: StrongImportRequest,
   getNow: () => Date,
 ): Promise<StrongImportConfirmResponse> {
-  const parsed = parseStrongCsv(csvText);
+  const { csvText, ...options } = request;
+  const parsed = parseStrongCsv(csvText, options);
 
   return db.transaction(async (tx) => {
     // Serializes with sync and other imports: a concurrent confirm sees this one's
@@ -297,7 +301,11 @@ export async function confirmStrongCsvImport(
   });
 }
 
-export async function exportUserWorkoutsCsv(db: Database, userId: string): Promise<string> {
+export async function exportUserWorkoutsCsv(
+  db: Database,
+  userId: string,
+  time: StrongCsvTimeOptions = {},
+): Promise<string> {
   const [activeWorkouts, exerciseRows] = await Promise.all([
     listActiveWorkouts(db, userId),
     db
@@ -311,7 +319,7 @@ export async function exportUserWorkoutsCsv(db: Database, userId: string): Promi
     exerciseMap.set(row.id, { name: row.name });
   }
 
-  return serializeWorkoutsToStrongCsv(activeWorkouts, exerciseMap);
+  return serializeWorkoutsToStrongCsv(activeWorkouts, exerciseMap, time);
 }
 
 export async function exportUserAccountJson(

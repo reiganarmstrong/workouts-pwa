@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeWorkoutFingerprint,
   inferExerciseTrackingType,
+  inspectStrongCsvColumns,
   parseStrongCsv,
   serializeWorkoutsToStrongCsv,
 } from '../strong-csv.js';
@@ -243,5 +244,91 @@ describe('serializeWorkoutsToStrongCsv', () => {
       'drop',
     ]);
     expect(w.exercises[0]?.sets[1]).toMatchObject({ weight: 205, reps: 5, rpe: 8.5 });
+
+    // Exporting in a local zone writes wall-clock time that re-imports to the same instant
+    const localCsv = serializeWorkoutsToStrongCsv(workouts, exerciseMap, {
+      timeZone: 'America/New_York',
+    });
+    expect(localCsv).toContain('2025-05-01 10:30:00');
+    expect(
+      parseStrongCsv(localCsv, { timeZone: 'America/New_York' }).workouts[0]?.startedAt,
+    ).toBe('2025-05-01T14:30:00.000Z');
+  });
+});
+
+describe('Strong CSV local timestamps', () => {
+  const csv = (date: string) =>
+    [
+      'Date,Workout Name,Duration,Exercise Name,Set Order,Weight (lb),Reps',
+      `${date},Push Day,1h,Bench Press (Barbell),1,185,8`,
+    ].join('\n');
+
+  it('defaults to UTC when no time zone is given', () => {
+    expect(parseStrongCsv(csv('2025-03-10 08:15:00')).workouts[0]?.startedAt).toBe(
+      '2025-03-10T08:15:00.000Z',
+    );
+  });
+
+  it('interprets timestamps as wall-clock time in an IANA time zone, including DST', () => {
+    const tz = { timeZone: 'America/New_York' };
+    // EDT (UTC-4) after the 2025-03-09 switch, EST (UTC-5) in January
+    expect(parseStrongCsv(csv('2025-03-10 08:15:00'), tz).workouts[0]?.startedAt).toBe(
+      '2025-03-10T12:15:00.000Z',
+    );
+    expect(parseStrongCsv(csv('2025-01-15 23:30:00'), tz).workouts[0]?.startedAt).toBe(
+      '2025-01-16T04:30:00.000Z',
+    );
+  });
+
+  it('accepts a fixed UTC offset in minutes east of UTC', () => {
+    expect(
+      parseStrongCsv(csv('2025-03-10 08:15:00'), { utcOffsetMinutes: 60 }).workouts[0]?.startedAt,
+    ).toBe('2025-03-10T07:15:00.000Z');
+  });
+});
+
+describe('Strong CSV column mapping', () => {
+  const custom = [
+    'When,Session,Lift,Kilos,Count,Kind',
+    '2025-05-01 18:00:00,Leg Day,Back Squat,100,5,1',
+    '2025-05-01 18:00:00,Leg Day,Back Squat,110,3,F',
+  ].join('\n');
+
+  it('reports which required fields could not be auto-detected', () => {
+    const inspection = inspectStrongCsvColumns(custom);
+    expect(inspection.headers).toEqual(['When', 'Session', 'Lift', 'Kilos', 'Count', 'Kind']);
+    expect(inspection.missingRequired).toEqual(['date', 'exerciseName']);
+    expect(parseStrongCsv(custom).workouts).toEqual([]);
+  });
+
+  it('parses a CSV with user-mapped headers', () => {
+    const result = parseStrongCsv(custom, {
+      columnMapping: {
+        date: 'When',
+        workoutName: 'Session',
+        exerciseName: 'Lift',
+        weight: 'Kilos',
+        reps: 'Count',
+        setOrder: 'Kind',
+      },
+      weightUnit: 'kg',
+    });
+    expect(result.warnings).toEqual([]);
+    expect(result.detectedWeightUnit).toBe('kg');
+    expect(result.workouts).toHaveLength(1);
+    expect(result.workouts[0]).toMatchObject({
+      name: 'Leg Day',
+      startedAt: '2025-05-01T18:00:00.000Z',
+      exercises: [
+        {
+          exerciseName: 'Back Squat',
+          sets: [
+            { setType: 'normal', weight: 100, reps: 5 },
+            { setType: 'failure', weight: 110, reps: 3 },
+          ],
+        },
+      ],
+    });
+    expect(inspectStrongCsvColumns(custom, { date: 'When', exerciseName: 'Lift' }).missingRequired).toEqual([]);
   });
 });

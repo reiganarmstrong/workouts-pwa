@@ -40,8 +40,65 @@ export interface StrongCsvParseResult {
   warnings: string[];
 }
 
+/** Fields the importer understands; `date` and `exerciseName` are required. */
+export const STRONG_CSV_FIELDS = [
+  'date',
+  'workoutName',
+  'workoutDuration',
+  'exerciseName',
+  'setOrder',
+  'weight',
+  'reps',
+  'distance',
+  'seconds',
+  'notes',
+  'workoutNotes',
+  'rpe',
+] as const;
+export type StrongCsvField = (typeof STRONG_CSV_FIELDS)[number];
+export const REQUIRED_STRONG_CSV_FIELDS: readonly StrongCsvField[] = ['date', 'exerciseName'];
+
+export const STRONG_CSV_FIELD_LABELS: Record<StrongCsvField, string> = {
+  date: 'Date',
+  workoutName: 'Workout name',
+  workoutDuration: 'Workout duration',
+  exerciseName: 'Exercise name',
+  setOrder: 'Set order',
+  weight: 'Weight',
+  reps: 'Reps',
+  distance: 'Distance',
+  seconds: 'Seconds',
+  notes: 'Exercise notes',
+  workoutNotes: 'Workout notes',
+  rpe: 'RPE',
+};
+
+export const strongCsvFieldSchema = z.enum(STRONG_CSV_FIELDS);
+/** Field -> CSV header text chosen by the user; overrides auto-detection for that field. */
+export const strongCsvColumnMappingSchema = z.record(
+  strongCsvFieldSchema,
+  z.string().max(200),
+);
+export type StrongCsvColumnMapping = Partial<Record<StrongCsvField, string>>;
+
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const strongImportRequestSchema = z.object({
   csvText: z.string().min(1, 'CSV content is required').max(15_000_000, 'CSV file is too large'),
+  /** IANA zone the CSV's wall-clock timestamps are in (e.g. the importing device's zone). */
+  timeZone: z.string().max(64).refine(isValidTimeZone, 'Unknown time zone').optional(),
+  /** Fallback fixed offset, minutes east of UTC, when no IANA zone is available. */
+  utcOffsetMinutes: z.number().int().min(-840).max(840).optional(),
+  columnMapping: strongCsvColumnMappingSchema.optional(),
+  /** Unit of the weight column when its header does not say (e.g. "Weight (kg)"). */
+  weightUnit: weightUnitSchema.optional(),
 });
 export type StrongImportRequest = z.infer<typeof strongImportRequestSchema>;
 
@@ -200,18 +257,53 @@ function parseCsvRows(input: string, delimiter: ',' | ';'): string[][] {
   return rows.filter((r) => r.some((cell) => cell.trim().length > 0));
 }
 
-function parseStrongDate(raw: string): Date | null {
+export interface StrongCsvTimeOptions {
+  /** IANA zone the wall-clock timestamps are in. Takes precedence over `utcOffsetMinutes`. */
+  timeZone?: string;
+  /** Fixed offset in minutes east of UTC (e.g. 60 for UTC+1). Defaults to 0 (UTC). */
+  utcOffsetMinutes?: number;
+}
+
+/** Offset (ms east of UTC) of `timeZone` at the instant `utcMs`. */
+function zoneOffsetMs(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date(utcMs));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/** Converts a wall-clock time (expressed as if it were UTC) into a real UTC instant. */
+function wallClockToUtc(wallMs: number, time: StrongCsvTimeOptions): number {
+  if (time.timeZone) {
+    // Two passes settle the offset across DST transitions.
+    const first = wallMs - zoneOffsetMs(wallMs, time.timeZone);
+    return wallMs - zoneOffsetMs(first, time.timeZone);
+  }
+  return wallMs - (time.utcOffsetMinutes ?? 0) * 60_000;
+}
+
+function parseStrongDate(raw: string, time: StrongCsvTimeOptions): Date | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Common Strong format: "YYYY-MM-DD HH:mm:ss" or "YYYY-MM-DD HH:mm"
+  // Common Strong format: "YYYY-MM-DD HH:mm:ss" or "YYYY-MM-DD HH:mm" in the device's local time
   const strongMatch = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2}))?$/.exec(trimmed);
   if (strongMatch) {
     const datePart = strongMatch[1]!;
     const hmPart = strongMatch[2]!;
     const secPart = strongMatch[3] ?? '00';
-    const d = new Date(`${datePart}T${hmPart}:${secPart}Z`);
-    return Number.isNaN(d.getTime()) ? null : d;
+    const wallMs = Date.parse(`${datePart}T${hmPart}:${secPart}Z`);
+    if (Number.isNaN(wallMs)) return null;
+    return new Date(wallClockToUtc(wallMs, time));
   }
 
   const parsed = new Date(trimmed);
@@ -287,23 +379,30 @@ function parseSetOrder(raw: string | undefined): { skip: boolean; setType: SetTy
   return { skip: false, setType: 'normal' };
 }
 
-interface ColumnMap {
-  date: number;
-  workoutName: number;
-  workoutDuration: number;
-  exerciseName: number;
-  setOrder: number;
-  weight: number;
-  reps: number;
-  distance: number;
-  seconds: number;
-  notes: number;
-  workoutNotes: number;
-  rpe: number;
-  detectedWeightUnit: WeightUnit | null;
+type ColumnMap = Record<StrongCsvField, number> & { detectedWeightUnit: WeightUnit | null };
+
+function weightUnitFromHeader(header: string): WeightUnit | null {
+  const h = header.trim().toLowerCase();
+  if (h.includes('(kg)')) return 'kg';
+  if (h.includes('(lb)') || h.includes('(lbs)')) return 'lb';
+  return null;
 }
 
-function mapHeaders(headers: string[]): ColumnMap {
+function mapHeaders(headers: string[], mapping: StrongCsvColumnMapping = {}): ColumnMap {
+  const map = autoMapHeaders(headers);
+  for (const field of STRONG_CSV_FIELDS) {
+    const header = mapping[field];
+    if (header === undefined) continue;
+    const index = header === '' ? -1 : headers.findIndex((h) => h.trim() === header.trim());
+    map[field] = index;
+    if (field === 'weight') {
+      map.detectedWeightUnit = index >= 0 ? weightUnitFromHeader(headers[index]!) : null;
+    }
+  }
+  return map;
+}
+
+function autoMapHeaders(headers: string[]): ColumnMap {
   const map: ColumnMap = {
     date: -1,
     workoutName: -1,
@@ -336,8 +435,7 @@ function mapHeaders(headers: string[]): ColumnMap {
       map.setOrder = index;
     } else if (h === 'weight' || h.startsWith('weight (')) {
       map.weight = index;
-      if (h.includes('(kg)')) map.detectedWeightUnit = 'kg';
-      else if (h.includes('(lb)') || h.includes('(lbs)')) map.detectedWeightUnit = 'lb';
+      map.detectedWeightUnit = weightUnitFromHeader(h);
     } else if (h === 'reps') {
       map.reps = index;
     } else if (h === 'distance' || h.startsWith('distance (')) {
@@ -356,7 +454,45 @@ function mapHeaders(headers: string[]): ColumnMap {
   return map;
 }
 
-export function parseStrongCsv(csvText: string): StrongCsvParseResult {
+export interface StrongCsvColumnInspection {
+  headers: string[];
+  /** Field -> header, from auto-detection overlaid with any explicit mapping. */
+  mapping: StrongCsvColumnMapping;
+  /** Required fields with no column; the user must map these before importing. */
+  missingRequired: StrongCsvField[];
+}
+
+/** Reads the header row and reports how its columns map onto importer fields. */
+export function inspectStrongCsvColumns(
+  csvText: string,
+  columnMapping: StrongCsvColumnMapping = {},
+): StrongCsvColumnInspection {
+  const cleaned = csvText.replace(/^\uFEFF/, '');
+  const delimiter = detectDelimiter(cleaned);
+  const headerLine = parseCsvRows(cleaned.split(/\r?\n/, 1)[0] ?? '', delimiter)[0] ?? [];
+  const headers = headerLine.map((h) => h.trim());
+  const cols = mapHeaders(headers, columnMapping);
+  const mapping: StrongCsvColumnMapping = {};
+  for (const field of STRONG_CSV_FIELDS) {
+    if (cols[field] >= 0) mapping[field] = headers[cols[field]]!;
+  }
+  return {
+    headers,
+    mapping,
+    missingRequired: REQUIRED_STRONG_CSV_FIELDS.filter((field) => cols[field] < 0),
+  };
+}
+
+export interface ParseStrongCsvOptions extends StrongCsvTimeOptions {
+  columnMapping?: StrongCsvColumnMapping;
+  /** Weight unit to assume when the weight header does not name one. */
+  weightUnit?: WeightUnit;
+}
+
+export function parseStrongCsv(
+  csvText: string,
+  options: ParseStrongCsvOptions = {},
+): StrongCsvParseResult {
   const cleaned = csvText.replace(/^\uFEFF/, '');
   const warnings: string[] = [];
 
@@ -375,14 +511,15 @@ export function parseStrongCsv(csvText: string): StrongCsvParseResult {
   }
 
   const headers = rows[0]!;
-  const cols = mapHeaders(headers);
+  const cols = mapHeaders(headers, options.columnMapping);
+  cols.detectedWeightUnit ??= options.weightUnit ?? null;
 
   if (cols.date === -1 || cols.exerciseName === -1) {
     return {
       workouts: [],
       detectedWeightUnit: cols.detectedWeightUnit,
       warnings: [
-        'Missing required Strong CSV columns ("Date" and "Exercise Name"). Check that this is a Strong CSV export.',
+        'Missing required Strong CSV columns ("Date" and "Exercise Name"). Check that this is a Strong CSV export, or map the columns manually.',
       ],
     };
   }
@@ -405,7 +542,7 @@ export function parseStrongCsv(csvText: string): StrongCsvParseResult {
   for (let rowIdx = 1; rowIdx < rows.length; rowIdx += 1) {
     const row = rows[rowIdx]!;
     const rawDate = row[cols.date] ?? '';
-    const parsedDate = parseStrongDate(rawDate);
+    const parsedDate = parseStrongDate(rawDate, options);
     if (!parsedDate) {
       warnings.push(`Row ${rowIdx + 1}: skipped invalid date "${rawDate}".`);
       continue;
@@ -529,9 +666,13 @@ function escapeCsvCell(value: string): string {
   return value;
 }
 
-function formatStrongDateUtc(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
+function formatStrongDate(iso: string, time: StrongCsvTimeOptions): string {
+  const utcMs = Date.parse(iso);
+  if (Number.isNaN(utcMs)) return iso;
+  const offsetMs = time.timeZone
+    ? zoneOffsetMs(utcMs, time.timeZone)
+    : (time.utcOffsetMinutes ?? 0) * 60_000;
+  const date = new Date(utcMs + offsetMs);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 }
@@ -563,6 +704,8 @@ function lookupExerciseName(exerciseMap: ExerciseNameLookup, exerciseId: string)
 export function serializeWorkoutsToStrongCsv(
   workouts: Workout[],
   exerciseMap: ExerciseNameLookup,
+  /** Zone to write wall-clock timestamps in, like Strong does. Defaults to UTC. */
+  time: StrongCsvTimeOptions = {},
 ): string {
   const header = [
     'Date',
@@ -582,7 +725,7 @@ export function serializeWorkoutsToStrongCsv(
   const lines: string[] = [header.join(',')];
 
   for (const workout of workouts) {
-    const dateStr = formatStrongDateUtc(workout.startedAt);
+    const dateStr = formatStrongDate(workout.startedAt, time);
     const durationStr = formatStrongDuration(workout.durationSeconds);
     const workoutNotesStr = workout.notes ?? '';
 

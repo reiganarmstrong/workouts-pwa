@@ -271,4 +271,46 @@ describe('Strong CSV Import & Data Export HTTP + PostgreSQL integration', () => 
     expect(pull.changes.workouts).toHaveLength(2);
     expect(pull.changes.exercises.filter((e) => e.name === 'Zercher Squat Custom')).toHaveLength(1);
   });
+
+  it('applies the client time zone and column mapping on preview, confirm, and CSV export', async () => {
+    const app = createTestApp(ctx.db, { now: () => new Date('2025-04-01T10:00:00.000Z') });
+    const alice = await bootstrapAdmin(app, 'alice');
+    const csvText = [
+      'When,Lift,Kilos,Count',
+      '2025-03-10 08:15:00,Bench Press (Barbell),100,5',
+    ].join('\n');
+    const request = {
+      csvText,
+      timeZone: 'Europe/Berlin',
+      columnMapping: { date: 'When', exerciseName: 'Lift', weight: 'Kilos', reps: 'Count' },
+      weightUnit: 'kg',
+    };
+
+    const preview = strongImportPreviewResponseSchema.parse(
+      await (await alice.client.post('/api/import/strong-csv/preview', request)).json(),
+    );
+    expect(preview).toMatchObject({
+      workoutsCount: 1,
+      detectedWeightUnit: 'kg',
+      dateRange: { earliest: '2025-03-10T07:15:00.000Z' },
+    });
+
+    expect(
+      (await alice.client.post('/api/import/strong-csv/confirm', { ...request, timeZone: 'Nope/Zone' }))
+        .status,
+    ).toBe(400);
+    expect(
+      strongImportConfirmResponseSchema.parse(
+        await (await alice.client.post('/api/import/strong-csv/confirm', request)).json(),
+      ).importedWorkouts,
+    ).toBe(1);
+
+    const pull = await alice.client.sync();
+    expect(pull.changes.workouts[0]?.startedAt).toBe('2025-03-10T07:15:00.000Z');
+
+    const exported = await (
+      await alice.client.get('/api/export/csv?tz=Europe%2FBerlin')
+    ).text();
+    expect(exported).toContain('2025-03-10 08:15:00');
+  });
 });

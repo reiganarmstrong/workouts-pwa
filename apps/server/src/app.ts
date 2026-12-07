@@ -1052,7 +1052,7 @@ export function createApp(config: AppConfig): Hono {
       );
     }
 
-    const preview = await previewStrongCsvImport(config.db, user.id, parsed.data.csvText);
+    const preview = await previewStrongCsvImport(config.db, user.id, parsed.data);
     return c.json(preview, 200);
   });
 
@@ -1071,7 +1071,7 @@ export function createApp(config: AppConfig): Hono {
       );
     }
 
-    const result = await confirmStrongCsvImport(config.db, user.id, parsed.data.csvText, getNow);
+    const result = await confirmStrongCsvImport(config.db, user.id, parsed.data, getNow);
     return c.json(result, 200);
   });
 
@@ -1079,7 +1079,11 @@ export function createApp(config: AppConfig): Hono {
     const now = c.get('now');
     const user = c.get('user');
 
-    const csv = await exportUserWorkoutsCsv(config.db, user.id);
+    const tz = strongImportRequestSchema.shape.timeZone.safeParse(c.req.query('tz'));
+    if (!tz.success) {
+      return jsonError(c, 400, 'VALIDATION_ERROR', 'Unknown time zone', tz.error.flatten());
+    }
+    const csv = await exportUserWorkoutsCsv(config.db, user.id, { timeZone: tz.data });
     const dateStamp = now.toISOString().slice(0, 10);
     c.header('Content-Type', 'text/csv; charset=utf-8');
     c.header('Content-Disposition', `attachment; filename="workouts-${dateStamp}.csv"`);
