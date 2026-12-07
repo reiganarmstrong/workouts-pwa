@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react';
 import { LargeTitleScreen } from '@/components/layout/AppShell';
 import { FolderSheet } from '@/components/routines/FolderSheet';
 import { RoutineEditorSheet } from '@/components/routines/RoutineEditorSheet';
+import { useActiveWorkout } from '@/components/workout/ActiveWorkoutContext';
 import { ActionSheet, type ActionSheetOption } from '@/components/ui/action-sheet';
 import { Button } from '@/components/ui/button';
 import { InsetGroup, InsetRow } from '@/components/ui/grouped-list';
@@ -49,33 +50,36 @@ function formatExercisePreview(routine: Routine, exerciseById: Map<string, Exerc
   }, '');
 }
 
-/**
- * Clean hook/placeholder for starting an empty or routine-based workout.
- * Ticket 06 will replace this with active workout session creation & navigation.
- */
-function useStartWorkoutPlaceholder() {
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const startEmptyWorkout = () => {
-    setNotice('Active workout logging arrives next. Your routines are ready to go.');
-  };
-
-  const startFromRoutine = (routine: Routine) => {
-    setNotice(`"${routine.name}" is ready — active workout logging arrives next.`);
-  };
-
-  return {
-    notice,
-    dismissNotice: () => setNotice(null),
-    startEmptyWorkout,
-    startFromRoutine,
-  };
-}
+type PendingWorkoutStart =
+  | { kind: 'empty' }
+  | { kind: 'routine'; routine: Routine };
 
 export function WorkoutScreen() {
   const { user } = useAuth();
   const syncStatus = useSyncStatus();
-  const workoutStarter = useStartWorkoutPlaceholder();
+  const {
+    activeWorkout,
+    openActiveWorkout,
+    beginEmptyWorkout,
+    beginRoutineWorkout,
+  } = useActiveWorkout();
+  const [pendingStart, setPendingStart] = useState<PendingWorkoutStart | null>(null);
+
+  const handleStartEmpty = () => {
+    if (activeWorkout) {
+      setPendingStart({ kind: 'empty' });
+      return;
+    }
+    void beginEmptyWorkout();
+  };
+
+  const handleStartRoutine = (routine: Routine) => {
+    if (activeWorkout) {
+      setPendingStart({ kind: 'routine', routine });
+      return;
+    }
+    void beginRoutineWorkout(routine);
+  };
 
   const [folderSheetOpen, setFolderSheetOpen] = useState(false);
   const [editingFolder, setEditingFolder] = useState<RoutineFolder | null>(null);
@@ -275,7 +279,7 @@ export function WorkoutScreen() {
             <Button
               variant="capsule"
               aria-label={`Start ${routine.name}`}
-              onClick={() => workoutStarter.startFromRoutine(routine)}
+              onClick={() => handleStartRoutine(routine)}
             >
               Start
             </Button>
@@ -309,26 +313,10 @@ export function WorkoutScreen() {
     >
       {/* Prominent Quick-Start CTA */}
       <div className="px-4 pt-2">
-        <Button fullWidth onClick={workoutStarter.startEmptyWorkout}>
+        <Button fullWidth onClick={handleStartEmpty}>
           <Plus className="h-5 w-5" />
           Start empty workout
         </Button>
-
-        {workoutStarter.notice ? (
-          <div
-            role="status"
-            className="mt-2.5 flex items-center justify-between gap-2 rounded-[10px] bg-grouped-cell px-3.5 py-2.5 text-footnote text-label-secondary"
-          >
-            <span>{workoutStarter.notice}</span>
-            <button
-              type="button"
-              onClick={workoutStarter.dismissNotice}
-              className="shrink-0 font-semibold text-tint cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
       </div>
 
       {/* Sync status strip */}
@@ -523,6 +511,41 @@ export function WorkoutScreen() {
         onClose={() => setMoveRoutineTarget(null)}
         title={moveRoutineTarget ? `Move "${moveRoutineTarget.name}"` : undefined}
         options={moveFolderOptions}
+      />
+
+      <ActionSheet
+        open={pendingStart !== null}
+        onClose={() => setPendingStart(null)}
+        title="Workout in progress"
+        message={
+          activeWorkout
+            ? `You already have "${activeWorkout.name || 'Active Workout'}" running.`
+            : undefined
+        }
+        options={
+          pendingStart
+            ? [
+                {
+                  label: 'Resume current workout',
+                  onSelect: () => openActiveWorkout(),
+                },
+                {
+                  label:
+                    pendingStart.kind === 'routine'
+                      ? `Discard & start "${pendingStart.routine.name}"`
+                      : 'Discard & start empty workout',
+                  destructive: true,
+                  onSelect: () => {
+                    if (pendingStart.kind === 'routine') {
+                      void beginRoutineWorkout(pendingStart.routine);
+                    } else {
+                      void beginEmptyWorkout();
+                    }
+                  },
+                },
+              ]
+            : []
+        }
       />
     </LargeTitleScreen>
   );

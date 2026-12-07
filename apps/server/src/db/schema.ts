@@ -4,6 +4,7 @@ import type {
   MuscleGroup,
   RoutineExercise,
   WeightUnit,
+  WorkoutExercise,
 } from '@workouts/shared';
 import {
   bigint,
@@ -165,6 +166,33 @@ export const routines = pgTable(
   ],
 );
 
+export const workouts = pgTable(
+  'workouts',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    routineId: uuid('routine_id').references(() => routines.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    notes: text('notes'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    completedAt: timestamp('completed_at', { withTimezone: true }).notNull(),
+    durationSeconds: integer('duration_seconds').notNull().default(0),
+    exercises: jsonb('exercises').$type<WorkoutExercise[]>().notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('workouts_user_id_idx').on(table.userId),
+    index('workouts_routine_id_idx').on(table.routineId),
+    index('workouts_completed_at_idx').on(table.completedAt),
+    index('workouts_synced_at_idx').on(table.syncedAt),
+    index('workouts_user_synced_idx').on(table.userId, table.syncedAt),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
@@ -173,3 +201,4 @@ export type WebAuthnChallengeRow = typeof webauthnChallenges.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
 export type RoutineFolderRow = typeof routineFolders.$inferSelect;
 export type RoutineRow = typeof routines.$inferSelect;
+export type WorkoutRow = typeof workouts.$inferSelect;

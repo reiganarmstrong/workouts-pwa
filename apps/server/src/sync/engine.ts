@@ -18,6 +18,7 @@ import {
   pullRoutineChanges,
   pullRoutineFolderChanges,
 } from './routines-handler.js';
+import { applyWorkoutMutation, pullWorkoutChanges } from './workouts-handler.js';
 
 export interface SyncEntityHandler {
   entityType: SyncEntityType;
@@ -47,6 +48,10 @@ const ENTITY_HANDLERS: Record<SyncEntityType, SyncEntityHandler> = {
     entityType: 'routine',
     applyMutation: applyRoutineMutation,
   },
+  workout: {
+    entityType: 'workout',
+    applyMutation: applyWorkoutMutation,
+  },
 };
 
 export async function processSyncRequest(
@@ -70,6 +75,7 @@ export async function processSyncRequest(
       exercises: await pullExerciseChanges(tx, userId, since),
       routineFolders: await pullRoutineFolderChanges(tx, userId, since),
       routines: await pullRoutineChanges(tx, userId, since),
+      workouts: await pullWorkoutChanges(tx, userId, since),
     };
 
     return {

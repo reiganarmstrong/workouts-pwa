@@ -48,6 +48,7 @@ import { jsonError } from './http/errors.js';
 import { processSyncRequest } from './sync/engine.js';
 import { listActiveExercises } from './sync/exercises-handler.js';
 import { listActiveRoutinesAndFolders } from './sync/routines-handler.js';
+import { listActiveWorkouts } from './sync/workouts-handler.js';
 
 const BOOTSTRAP_LOCK_ID = 48291041;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -830,6 +831,17 @@ export function createApp(config: AppConfig): Hono {
 
     const result = await listActiveRoutinesAndFolders(config.db, user.id);
     return c.json(result, 200);
+  });
+
+  app.get('/api/workouts', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const workoutList = await listActiveWorkouts(config.db, user.id);
+    return c.json({ workouts: workoutList }, 200);
   });
 
   if (config.staticDir && fs.existsSync(config.staticDir)) {

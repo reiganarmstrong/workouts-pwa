@@ -1,6 +1,12 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Clock, Dumbbell, ListFilter, Settings } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  ActiveWorkoutProvider,
+  useActiveWorkout,
+} from '@/components/workout/ActiveWorkoutContext';
+import { ActiveWorkoutSheet } from '@/components/workout/ActiveWorkoutSheet';
+import { MinimizedWorkoutBar } from '@/components/workout/MinimizedWorkoutBar';
 import { cn } from '@/lib/cn';
 
 interface TabItem {
@@ -16,12 +22,24 @@ const TABS: TabItem[] = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
-export function AppShell({ children }: { children: ReactNode }) {
+function AppShellInner({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { activeWorkout, isExpanded } = useActiveWorkout();
+  const hasMinimizedBar = Boolean(activeWorkout && !isExpanded);
 
   return (
-    <div className="relative flex h-[100dvh] w-full flex-col bg-grouped text-label">
+    <div
+      className="relative flex h-[100dvh] w-full flex-col bg-grouped text-label"
+      style={
+        {
+          '--accessory-h': hasMinimizedBar ? '64px' : '0px',
+        } as CSSProperties
+      }
+    >
       <div className="flex-1 overflow-hidden">{children}</div>
+
+      <MinimizedWorkoutBar />
+      <ActiveWorkoutSheet />
 
       <nav
         aria-label="Primary"
@@ -56,6 +74,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
     </div>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <ActiveWorkoutProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </ActiveWorkoutProvider>
   );
 }
 

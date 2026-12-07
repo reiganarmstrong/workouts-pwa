@@ -19,6 +19,7 @@ import type {
   RoutinesListResponse,
   SyncPullResponse,
   SyncPushRequest,
+  WorkoutsListResponse,
 } from '@workouts/shared';
 
 export class ApiClientError extends Error {
@@ -166,5 +167,9 @@ export const api = {
 
   getRoutines(): Promise<RoutinesListResponse> {
     return requestJson<RoutinesListResponse>('/api/routines');
+  },
+
+  getWorkouts(): Promise<WorkoutsListResponse> {
+    return requestJson<WorkoutsListResponse>('/api/workouts');
   },
 };

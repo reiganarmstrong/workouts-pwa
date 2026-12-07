@@ -1,9 +1,11 @@
 import type {
+  ActiveWorkoutDraft,
   Exercise,
   Routine,
   RoutineFolder,
   SyncEntityType,
   SyncOperation,
+  Workout,
 } from '@workouts/shared';
 import Dexie, { type Table } from 'dexie';
 
@@ -26,6 +28,8 @@ export class WorkoutsDatabase extends Dexie {
   exercises!: Table<Exercise, string>;
   routineFolders!: Table<RoutineFolder, string>;
   routines!: Table<Routine, string>;
+  workouts!: Table<Workout, string>;
+  activeWorkout!: Table<ActiveWorkoutDraft, string>;
   outbox!: Table<OutboxMutation, string>;
   syncMeta!: Table<SyncMetaRecord, string>;
 
@@ -42,6 +46,16 @@ export class WorkoutsDatabase extends Dexie {
       exercises: 'id, userId, name, muscleGroup, equipment, trackingType, isBuiltIn, updatedAt, deletedAt',
       routineFolders: 'id, userId, sortOrder, updatedAt, deletedAt',
       routines: 'id, userId, folderId, sortOrder, updatedAt, deletedAt',
+      outbox: 'id, entityType, entityId, clientUpdatedAt, createdAt',
+      syncMeta: 'key',
+    });
+
+    this.version(3).stores({
+      exercises: 'id, userId, name, muscleGroup, equipment, trackingType, isBuiltIn, updatedAt, deletedAt',
+      routineFolders: 'id, userId, sortOrder, updatedAt, deletedAt',
+      routines: 'id, userId, folderId, sortOrder, updatedAt, deletedAt',
+      workouts: 'id, userId, routineId, startedAt, completedAt, updatedAt, deletedAt',
+      activeWorkout: 'id',
       outbox: 'id, entityType, entityId, clientUpdatedAt, createdAt',
       syncMeta: 'key',
     });
@@ -66,6 +80,8 @@ export async function clearLocalDatabase(): Promise<void> {
       workoutsDb.exercises,
       workoutsDb.routineFolders,
       workoutsDb.routines,
+      workoutsDb.workouts,
+      workoutsDb.activeWorkout,
       workoutsDb.outbox,
       workoutsDb.syncMeta,
     ],
@@ -73,6 +89,8 @@ export async function clearLocalDatabase(): Promise<void> {
       await workoutsDb.exercises.clear();
       await workoutsDb.routineFolders.clear();
       await workoutsDb.routines.clear();
+      await workoutsDb.workouts.clear();
+      await workoutsDb.activeWorkout.clear();
       await workoutsDb.outbox.clear();
       await workoutsDb.syncMeta.clear();
     },

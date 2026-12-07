@@ -153,6 +153,7 @@ class SyncEngine {
           workoutsDb.exercises,
           workoutsDb.routineFolders,
           workoutsDb.routines,
+          workoutsDb.workouts,
           workoutsDb.outbox,
           workoutsDb.syncMeta,
         ],
@@ -184,6 +185,13 @@ class SyncEngine {
           );
           if (routinesToPut.length > 0) {
             await workoutsDb.routines.bulkPut(routinesToPut);
+          }
+
+          const workoutsToPut = response.changes.workouts.filter(
+            (workout) => !inFlightEntityIds.has(workout.id),
+          );
+          if (workoutsToPut.length > 0) {
+            await workoutsDb.workouts.bulkPut(workoutsToPut);
           }
 
           await setSyncMeta('lastSyncedAt', response.serverTime);
