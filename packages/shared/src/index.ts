@@ -4,5 +4,6 @@ export * from './exercise.js';
 export * from './invite.js';
 export * from './passkey.js';
 export * from './routine.js';
+export * from './strong-csv.js';
 export * from './sync.js';
 export * from './workout.js';

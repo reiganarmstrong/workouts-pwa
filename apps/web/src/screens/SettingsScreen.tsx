@@ -5,16 +5,21 @@ import {
 import type { InviteSummary, PasskeySummary } from '@workouts/shared';
 import {
   Check,
+  ChevronRight,
   Copy,
+  Download,
+  FileJson,
   KeyRound,
   Link2,
   LogOut,
   Shield,
   SunMoon,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { LargeTitleScreen } from '@/components/layout/AppShell';
+import { StrongImportSheet } from '@/components/settings/StrongImportSheet';
 import { Button } from '@/components/ui/button';
 import {
   InsetGroup,
@@ -56,6 +61,12 @@ export function SettingsScreen() {
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null);
   const webAuthnSupported = isWebAuthnSupported();
+
+  const [importSheetOpen, setImportSheetOpen] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportingJson, setExportingJson] = useState(false);
+  const [dataNotice, setDataNotice] = useState<string | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
 
   const isAdmin = user?.role === 'admin';
 
@@ -161,6 +172,47 @@ export function SettingsScreen() {
       window.setTimeout(() => setCopiedId((cur) => (cur === invite.id ? null : cur)), 2000);
     } catch {
       setInviteError(`Copy this link manually: ${url}`);
+    }
+  };
+
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    setDataError(null);
+    setDataNotice(null);
+    try {
+      const { blob, filename } = await api.exportWorkoutsCsv();
+      triggerBlobDownload(blob, filename);
+      setDataNotice(`Downloaded ${filename}.`);
+    } catch (err) {
+      setDataError(err instanceof ApiClientError ? err.message : 'Unable to export CSV');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const handleExportJson = async () => {
+    setExportingJson(true);
+    setDataError(null);
+    setDataNotice(null);
+    try {
+      const { blob, filename } = await api.exportAccountJson();
+      triggerBlobDownload(blob, filename);
+      setDataNotice(`Downloaded ${filename}.`);
+    } catch (err) {
+      setDataError(err instanceof ApiClientError ? err.message : 'Unable to export JSON');
+    } finally {
+      setExportingJson(false);
     }
   };
 
@@ -438,6 +490,81 @@ export function SettingsScreen() {
         </>
       ) : null}
 
+      <InsetGroupHeader>Data &amp; portability</InsetGroupHeader>
+      <InsetGroup>
+        <button
+          type="button"
+          onClick={() => {
+            setDataError(null);
+            setDataNotice(null);
+            setImportSheetOpen(true);
+          }}
+          className="flex min-h-[44px] w-full items-center gap-3 px-4 py-[11px] text-left active:bg-fill cursor-pointer"
+        >
+          <SettingsIconTile colorClass="bg-ios-orange">
+            <Upload className="h-4 w-4" />
+          </SettingsIconTile>
+          <div className="min-w-0 flex-1">
+            <div className="text-body text-label">Import from Strong (CSV)</div>
+            <div className="text-footnote text-label-secondary">
+              Preview workouts, match exercises, and skip duplicates
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0 text-label-tertiary" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleExportCsv()}
+          disabled={exportingCsv}
+          className="flex min-h-[44px] w-full items-center gap-3 px-4 py-[11px] text-left active:bg-fill cursor-pointer disabled:opacity-50"
+        >
+          <SettingsIconTile colorClass="bg-tint">
+            <Download className="h-4 w-4" />
+          </SettingsIconTile>
+          <div className="min-w-0 flex-1">
+            <div className="text-body text-label">
+              {exportingCsv ? 'Exporting CSV…' : 'Export workouts (CSV)'}
+            </div>
+            <div className="text-footnote text-label-secondary">
+              Strong-compatible workout history spreadsheet
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleExportJson()}
+          disabled={exportingJson}
+          className="flex min-h-[44px] w-full items-center gap-3 px-4 py-[11px] text-left active:bg-fill cursor-pointer disabled:opacity-50"
+        >
+          <SettingsIconTile colorClass="bg-ios-purple">
+            <FileJson className="h-4 w-4" />
+          </SettingsIconTile>
+          <div className="min-w-0 flex-1">
+            <div className="text-body text-label">
+              {exportingJson ? 'Exporting JSON…' : 'Export all data (JSON)'}
+            </div>
+            <div className="text-footnote text-label-secondary">
+              Full backup of exercises, folders, routines, and workouts
+            </div>
+          </div>
+        </button>
+      </InsetGroup>
+      <InsetGroupFooter>
+        Your training data belongs to you. Export a CSV or full JSON backup at any time.
+      </InsetGroupFooter>
+      {dataNotice ? (
+        <p role="status" className="px-8 pt-2 text-footnote text-ios-green">
+          {dataNotice}
+        </p>
+      ) : null}
+      {dataError ? (
+        <p role="alert" className="px-8 pt-2 text-footnote text-ios-red">
+          {dataError}
+        </p>
+      ) : null}
+
       <InsetGroupHeader>Account</InsetGroupHeader>
       <InsetGroup>
         <button
@@ -454,6 +581,24 @@ export function SettingsScreen() {
           </span>
         </button>
       </InsetGroup>
+
+      <StrongImportSheet
+        open={importSheetOpen}
+        onClose={() => setImportSheetOpen(false)}
+        onImported={(res) => {
+          setDataNotice(
+            `Imported ${res.importedWorkouts} ${
+              res.importedWorkouts === 1 ? 'workout' : 'workouts'
+            }${
+              res.createdExercises > 0
+                ? ` and ${res.createdExercises} custom ${
+                    res.createdExercises === 1 ? 'exercise' : 'exercises'
+                  }`
+                : ''
+            }.`,
+          );
+        }}
+      />
     </LargeTitleScreen>
   );
 }
