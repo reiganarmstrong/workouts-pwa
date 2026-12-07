@@ -6,5 +6,6 @@ export * from './passkey.js';
 export * from './plates.js';
 export * from './preferences.js';
 export * from './routine.js';
+export * from './strong-csv.js';
 export * from './sync.js';
 export * from './workout.js';
