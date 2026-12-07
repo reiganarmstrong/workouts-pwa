@@ -1,0 +1,105 @@
+import type {
+  AuthStatusResponse,
+  AuthUserResponse,
+  BootstrapRequest,
+  CreateInviteRequest,
+  InviteListResponse,
+  InviteResponse,
+  InviteValidationResponse,
+  LoginRequest,
+  RegisterRequest,
+} from '@workouts/shared';
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  });
+
+  const data = (await res.json().catch(() => null)) as
+    | { error?: { code?: string; message?: string } }
+    | T
+    | null;
+
+  if (!res.ok) {
+    const errObj =
+      data && typeof data === 'object' && 'error' in data ? data.error : undefined;
+    throw new ApiClientError(
+      res.status,
+      errObj?.code ?? 'REQUEST_FAILED',
+      errObj?.message ?? `Request failed (${res.status})`,
+    );
+  }
+
+  return data as T;
+}
+
+export const api = {
+  getAuthStatus(): Promise<AuthStatusResponse> {
+    return requestJson<AuthStatusResponse>('/api/auth/status');
+  },
+
+  bootstrap(payload: BootstrapRequest): Promise<AuthUserResponse> {
+    return requestJson<AuthUserResponse>('/api/auth/bootstrap', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  login(payload: LoginRequest): Promise<AuthUserResponse> {
+    return requestJson<AuthUserResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  logout(): Promise<{ ok: true }> {
+    return requestJson<{ ok: true }>('/api/auth/logout', {
+      method: 'POST',
+    });
+  },
+
+  register(payload: RegisterRequest): Promise<AuthUserResponse> {
+    return requestJson<AuthUserResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getInvites(): Promise<InviteListResponse> {
+    return requestJson<InviteListResponse>('/api/invites');
+  },
+
+  createInvite(payload: CreateInviteRequest): Promise<InviteResponse> {
+    return requestJson<InviteResponse>('/api/invites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  revokeInvite(id: string): Promise<InviteResponse> {
+    return requestJson<InviteResponse>(`/api/invites/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  validateInvite(token: string): Promise<InviteValidationResponse> {
+    return requestJson<InviteValidationResponse>(`/api/invites/${encodeURIComponent(token)}`);
+  },
+};

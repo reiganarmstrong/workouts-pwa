@@ -1,0 +1,20 @@
+{
+  "name": "workouts-pwa",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @workouts/server --filter @workouts/web dev",
+    "build": "pnpm --filter @workouts/shared build && pnpm --filter @workouts/web build && pnpm --filter @workouts/server build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @workouts/server db:migrate",
+    "db:generate": "pnpm --filter @workouts/server db:generate"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

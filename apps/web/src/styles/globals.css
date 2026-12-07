@@ -1,0 +1,279 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Workouts — iOS HIG Design Tokens
+   Mirrors docs/design/ios-hig-design-system.md one-to-one.
+   ========================================================================== */
+
+:root {
+  /* Safe-area & bar geometry */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --nav-h: 44px;
+  --tab-h: 49px;
+  --accessory-h: 0px;
+
+  /* Backgrounds */
+  --system-background: #FFFFFF;
+  --secondary-system-background: #F2F2F7;
+  --tertiary-system-background: #FFFFFF;
+  --system-grouped-background: #F2F2F7;
+  --secondary-system-grouped-background: #FFFFFF;
+  --tertiary-system-grouped-background: #F2F2F7;
+  --sheet-background: #F2F2F7;
+
+  /* Labels */
+  --label: #000000;
+  --secondary-label: rgba(60, 60, 67, 0.6);
+  --tertiary-label: rgba(60, 60, 67, 0.3);
+  --quaternary-label: rgba(60, 60, 67, 0.18);
+
+  /* Fills */
+  --system-fill: rgba(120, 120, 128, 0.2);
+  --secondary-system-fill: rgba(120, 120, 128, 0.16);
+  --tertiary-system-fill: rgba(118, 118, 128, 0.12);
+  --quaternary-system-fill: rgba(116, 116, 128, 0.08);
+
+  /* Separators */
+  --separator: rgba(60, 60, 67, 0.29);
+  --opaque-separator: #C6C6C8;
+
+  /* System accents */
+  --system-blue: #007AFF;
+  --system-green: #34C759;
+  --system-orange: #FF9500;
+  --system-red: #FF3B30;
+  --system-indigo: #5856D6;
+  --system-purple: #AF52DE;
+  --system-teal: #30B0C7;
+  --system-yellow: #FFCC00;
+  --system-gray: #8E8E93;
+  --tint: var(--system-blue);
+
+  /* App semantic tokens */
+  --pr-gold: #B88A00;
+  --pr-gold-fill: rgba(255, 204, 0, 0.22);
+  --superset: #1D9BB2;
+  --set-warmup: var(--system-orange);
+  --set-failure: var(--system-red);
+  --set-drop: var(--system-purple);
+  --set-normal: var(--label);
+  --rpe: var(--system-indigo);
+  --row-complete: rgba(52, 199, 89, 0.14);
+
+  /* Materials */
+  --bar-material: rgba(249, 249, 249, 0.8);
+  --thick-material: rgba(246, 246, 246, 0.9);
+  --scrim: rgba(0, 0, 0, 0.4);
+  --chart-grid: rgba(60, 60, 67, 0.12);
+}
+
+.dark {
+  --system-background: #000000;
+  --secondary-system-background: #1C1C1E;
+  --tertiary-system-background: #2C2C2E;
+  --system-grouped-background: #000000;
+  --secondary-system-grouped-background: #1C1C1E;
+  --tertiary-system-grouped-background: #2C2C2E;
+  --sheet-background: #1C1C1E;
+
+  --label: #FFFFFF;
+  --secondary-label: rgba(235, 235, 245, 0.6);
+  --tertiary-label: rgba(235, 235, 245, 0.3);
+  --quaternary-label: rgba(235, 235, 245, 0.16);
+
+  --system-fill: rgba(120, 120, 128, 0.36);
+  --secondary-system-fill: rgba(120, 120, 128, 0.32);
+  --tertiary-system-fill: rgba(118, 118, 128, 0.24);
+  --quaternary-system-fill: rgba(118, 118, 128, 0.18);
+
+  --separator: rgba(84, 84, 88, 0.65);
+  --opaque-separator: #38383A;
+
+  --system-blue: #0A84FF;
+  --system-green: #30D158;
+  --system-orange: #FF9F0A;
+  --system-red: #FF453A;
+  --system-indigo: #5E5CE6;
+  --system-purple: #BF5AF2;
+  --system-teal: #40C8E0;
+  --system-yellow: #FFD60A;
+
+  --pr-gold: #FFD60A;
+  --pr-gold-fill: rgba(255, 214, 10, 0.18);
+  --superset: #40C8E0;
+  --row-complete: rgba(48, 209, 88, 0.16);
+
+  --bar-material: rgba(28, 28, 30, 0.78);
+  --thick-material: rgba(44, 44, 46, 0.9);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --chart-grid: rgba(235, 235, 245, 0.12);
+}
+
+@theme inline {
+  --color-bg: var(--system-background);
+  --color-bg-secondary: var(--secondary-system-background);
+  --color-grouped: var(--system-grouped-background);
+  --color-grouped-cell: var(--secondary-system-grouped-background);
+  --color-grouped-inset: var(--tertiary-system-grouped-background);
+  --color-sheet: var(--sheet-background);
+
+  --color-label: var(--label);
+  --color-label-secondary: var(--secondary-label);
+  --color-label-tertiary: var(--tertiary-label);
+  --color-label-quaternary: var(--quaternary-label);
+
+  --color-fill: var(--system-fill);
+  --color-fill-secondary: var(--secondary-system-fill);
+  --color-fill-tertiary: var(--tertiary-system-fill);
+  --color-fill-quaternary: var(--quaternary-system-fill);
+
+  --color-separator: var(--separator);
+  --color-separator-opaque: var(--opaque-separator);
+
+  --color-tint: var(--system-blue);
+  --color-ios-blue: var(--system-blue);
+  --color-ios-green: var(--system-green);
+  --color-ios-orange: var(--system-orange);
+  --color-ios-red: var(--system-red);
+  --color-ios-indigo: var(--system-indigo);
+  --color-ios-purple: var(--system-purple);
+  --color-ios-teal: var(--system-teal);
+  --color-ios-yellow: var(--system-yellow);
+  --color-ios-gray: var(--system-gray);
+
+  --color-pr: var(--pr-gold);
+  --color-pr-fill: var(--pr-gold-fill);
+  --color-superset: var(--superset);
+  --color-set-warmup: var(--set-warmup);
+  --color-set-failure: var(--set-failure);
+  --color-set-drop: var(--set-drop);
+  --color-rpe: var(--rpe);
+
+  /* shadcn/ui contract mapped to iOS tokens */
+  --color-background: var(--system-grouped-background);
+  --color-foreground: var(--label);
+  --color-card: var(--secondary-system-grouped-background);
+  --color-card-foreground: var(--label);
+  --color-popover: var(--thick-material);
+  --color-primary: var(--system-blue);
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: var(--tertiary-system-fill);
+  --color-secondary-foreground: var(--system-blue);
+  --color-muted: var(--tertiary-system-fill);
+  --color-muted-foreground: var(--secondary-label);
+  --color-accent: var(--system-fill);
+  --color-destructive: var(--system-red);
+  --color-border: var(--separator);
+  --color-input: var(--tertiary-system-fill);
+  --color-ring: var(--system-blue);
+
+  --radius-cell: 10px;
+  --radius-card: 12px;
+  --radius-well: 8px;
+  --radius-sheet: 14px;
+  --radius-accessory: 18px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+  /* iOS Dynamic Type scale (Large default) */
+  --text-large-title: 34px;
+  --text-large-title--line-height: 41px;
+  --text-large-title--letter-spacing: 0.37px;
+  --text-large-title--font-weight: 700;
+
+  --text-title1: 28px;
+  --text-title1--line-height: 34px;
+  --text-title1--letter-spacing: 0.36px;
+  --text-title1--font-weight: 700;
+
+  --text-title2: 22px;
+  --text-title2--line-height: 28px;
+  --text-title2--letter-spacing: 0.35px;
+  --text-title2--font-weight: 700;
+
+  --text-title3: 20px;
+  --text-title3--line-height: 25px;
+  --text-title3--letter-spacing: 0.38px;
+  --text-title3--font-weight: 600;
+
+  --text-headline: 17px;
+  --text-headline--line-height: 22px;
+  --text-headline--letter-spacing: -0.43px;
+  --text-headline--font-weight: 600;
+
+  --text-body: 17px;
+  --text-body--line-height: 22px;
+  --text-body--letter-spacing: -0.43px;
+  --text-body--font-weight: 400;
+
+  --text-callout: 16px;
+  --text-callout--line-height: 21px;
+  --text-callout--letter-spacing: -0.31px;
+  --text-callout--font-weight: 400;
+
+  --text-subhead: 15px;
+  --text-subhead--line-height: 20px;
+  --text-subhead--letter-spacing: -0.23px;
+  --text-subhead--font-weight: 400;
+
+  --text-footnote: 13px;
+  --text-footnote--line-height: 18px;
+  --text-footnote--letter-spacing: -0.08px;
+  --text-footnote--font-weight: 400;
+
+  --text-caption1: 12px;
+  --text-caption1--line-height: 16px;
+  --text-caption1--letter-spacing: 0px;
+  --text-caption1--font-weight: 400;
+
+  --text-caption2: 11px;
+  --text-caption2--line-height: 13px;
+  --text-caption2--letter-spacing: 0.06px;
+  --text-caption2--font-weight: 400;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+    background-color: var(--system-grouped-background);
+    color: var(--label);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--system-blue);
+    outline-offset: 2px;
+  }
+}
+
+.ios-bar-material {
+  background-color: var(--bar-material);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.ios-thick-material {
+  background-color: var(--thick-material);
+  backdrop-filter: saturate(180%) blur(26px);
+  -webkit-backdrop-filter: saturate(180%) blur(26px);
+}
+
+.ios-hairline-b {
+  box-shadow: inset 0 -0.5px 0 0 var(--separator);
+}
+
+.ios-hairline-t {
+  box-shadow: inset 0 0.5px 0 0 var(--separator);
+}

@@ -1,0 +1,50 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { createDatabase } from './db/client.js';
+import { runMigrations } from './db/migrate.js';
+
+const databaseUrl =
+  process.env.DATABASE_URL ?? 'postgres://workouts:workouts@127.0.0.1:5432/workouts';
+const port = Number(process.env.PORT ?? 3000);
+const isProd = process.env.NODE_ENV === 'production';
+const cookieSecure =
+  process.env.COOKIE_SECURE !== undefined ? process.env.COOKIE_SECURE === 'true' : isProd;
+const sessionTtlDays = Number(process.env.SESSION_TTL_DAYS ?? 90);
+const bootstrapSecret = process.env.BOOTSTRAP_SECRET?.trim() || undefined;
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const defaultStaticDir = path.resolve(currentDir, '../../web/dist');
+const staticDir = process.env.STATIC_DIR ?? defaultStaticDir;
+
+const conn = createDatabase(databaseUrl);
+
+await runMigrations(conn.db);
+
+const app = createApp({
+  db: conn.db,
+  cookieSecure,
+  sessionTtlDays,
+  bootstrapSecret,
+  staticDir,
+});
+
+const server = serve(
+  {
+    fetch: app.fetch,
+    port,
+  },
+  (info) => {
+    console.log(`Workouts server listening on http://0.0.0.0:${info.port}`);
+  },
+);
+
+const shutdown = async () => {
+  server.close();
+  await conn.close();
+  process.exit(0);
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
