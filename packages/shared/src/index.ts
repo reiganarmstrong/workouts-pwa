@@ -3,6 +3,8 @@ export * from './auth.js';
 export * from './exercise.js';
 export * from './invite.js';
 export * from './passkey.js';
+export * from './plates.js';
+export * from './preferences.js';
 export * from './routine.js';
 export * from './sync.js';
 export * from './workout.js';

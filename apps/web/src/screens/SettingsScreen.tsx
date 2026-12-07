@@ -2,15 +2,27 @@ import {
   startRegistration,
   type PublicKeyCredentialCreationOptionsJSON,
 } from '@simplewebauthn/browser';
-import type { InviteSummary, PasskeySummary } from '@workouts/shared';
+import {
+  normalizePlateInventory,
+  STANDARD_PLATES_KG,
+  STANDARD_PLATES_LB,
+  type InviteSummary,
+  type PasskeySummary,
+  type WeightUnit,
+} from '@workouts/shared';
 import {
   Check,
   Copy,
+  Disc3,
+  Dumbbell,
   KeyRound,
   Link2,
   LogOut,
+  Plus,
+  Scale,
   Shield,
   SunMoon,
+  Timer,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -27,18 +39,56 @@ import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/cn';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import {
   formatWebAuthnError,
   isWebAuthnSupported,
   suggestPasskeyLabel,
 } from '@/lib/webauthn';
+import { useUserPreferences } from '@/sync/preferences-repo';
 
 type ExpiryChoice = '24' | '168';
+
+const REST_DURATION_OPTIONS: Array<{ label: string; seconds: number }> = [
+  { label: 'Off', seconds: 0 },
+  { label: '0:30', seconds: 30 },
+  { label: '0:45', seconds: 45 },
+  { label: '1:00', seconds: 60 },
+  { label: '1:30', seconds: 90 },
+  { label: '2:00', seconds: 120 },
+  { label: '2:30', seconds: 150 },
+  { label: '3:00', seconds: 180 },
+  { label: '4:00', seconds: 240 },
+  { label: '5:00', seconds: 300 },
+];
+
+function formatPlateWeight(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toFixed(2)));
+}
 
 export function SettingsScreen() {
   const { user, logout } = useAuth();
   const { preference, setPreference } = useTheme();
+  const { preferences: workoutPrefs, updatePreferences } = useUserPreferences();
+
+  const [barLbInput, setBarLbInput] = useState<string>(() =>
+    formatPlateWeight(workoutPrefs.barWeightLb),
+  );
+  const [barKgInput, setBarKgInput] = useState<string>(() =>
+    formatPlateWeight(workoutPrefs.barWeightKg),
+  );
+  const [plateUnitTab, setPlateUnitTab] = useState<WeightUnit>('lb');
+  const [customPlateInput, setCustomPlateInput] = useState<string>('');
+
+  useEffect(() => {
+    setBarLbInput(formatPlateWeight(workoutPrefs.barWeightLb));
+  }, [workoutPrefs.barWeightLb]);
+
+  useEffect(() => {
+    setBarKgInput(formatPlateWeight(workoutPrefs.barWeightKg));
+  }, [workoutPrefs.barWeightKg]);
 
   const [invites, setInvites] = useState<InviteSummary[]>([]);
   const [invitesLoading, setInvitesLoading] = useState(false);
@@ -173,6 +223,51 @@ export function SettingsScreen() {
     }
   };
 
+  const handleBarWeightCommit = (unit: WeightUnit, raw: string) => {
+    const parsed = Number(raw.trim());
+    const max = unit === 'kg' ? 100 : 200;
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= max) {
+      const rounded = Math.round(parsed * 100) / 100;
+      if (unit === 'lb') {
+        setBarLbInput(formatPlateWeight(rounded));
+        if (rounded !== workoutPrefs.barWeightLb) {
+          void updatePreferences({ barWeightLb: rounded });
+        }
+      } else {
+        setBarKgInput(formatPlateWeight(rounded));
+        if (rounded !== workoutPrefs.barWeightKg) {
+          void updatePreferences({ barWeightKg: rounded });
+        }
+      }
+    } else if (unit === 'lb') {
+      setBarLbInput(formatPlateWeight(workoutPrefs.barWeightLb));
+    } else {
+      setBarKgInput(formatPlateWeight(workoutPrefs.barWeightKg));
+    }
+  };
+
+  const activePlates = plateUnitTab === 'kg' ? workoutPrefs.platesKg : workoutPrefs.platesLb;
+  const standardPlatesForTab = plateUnitTab === 'kg' ? STANDARD_PLATES_KG : STANDARD_PLATES_LB;
+  const displayedPlateOptions = normalizePlateInventory([...standardPlatesForTab, ...activePlates]);
+
+  const handleTogglePlate = (weight: number) => {
+    const exists = activePlates.includes(weight);
+    const next = exists
+      ? activePlates.filter((w) => w !== weight)
+      : normalizePlateInventory([...activePlates, weight]);
+    void updatePreferences(plateUnitTab === 'kg' ? { platesKg: next } : { platesLb: next });
+  };
+
+  const handleAddCustomPlate = () => {
+    const parsed = Number(customPlateInput.trim());
+    const max = plateUnitTab === 'kg' ? 100 : 200;
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > max) return;
+    const rounded = Math.round(parsed * 100) / 100;
+    const next = normalizePlateInventory([...activePlates, rounded]);
+    setCustomPlateInput('');
+    void updatePreferences(plateUnitTab === 'kg' ? { platesKg: next } : { platesLb: next });
+  };
+
   const initials = (user?.displayName ?? user?.username ?? '?')
     .split(/\s+/)
     .map((part) => part[0]?.toUpperCase() ?? '')
@@ -201,6 +296,171 @@ export function SettingsScreen() {
           </InsetRow>
         </InsetGroup>
       </div>
+
+      <InsetGroupHeader>Workout preferences</InsetGroupHeader>
+      <InsetGroup>
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-tint">
+              <Scale className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+          trailing={
+            <SegmentedControl<WeightUnit>
+              ariaLabel="Default weight unit"
+              value={workoutPrefs.defaultUnit}
+              onChange={(unit) => void updatePreferences({ defaultUnit: unit })}
+              className="w-[120px]"
+              options={[
+                { value: 'lb', label: 'lb' },
+                { value: 'kg', label: 'kg' },
+              ]}
+            />
+          }
+        >
+          <span className="text-body text-label">Default unit</span>
+        </InsetRow>
+
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-[var(--system-teal)]">
+              <Timer className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+          trailing={
+            <select
+              aria-label="Default rest timer"
+              value={workoutPrefs.defaultRestTimerSeconds}
+              onChange={(e) =>
+                void updatePreferences({ defaultRestTimerSeconds: Number(e.target.value) })
+              }
+              className="min-h-[36px] rounded-[8px] bg-fill-tertiary px-2.5 text-subhead font-semibold text-tint tabular-nums focus:outline-none focus:ring-2 focus:ring-tint cursor-pointer"
+            >
+              {REST_DURATION_OPTIONS.map((opt) => (
+                <option key={opt.seconds} value={opt.seconds}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          }
+        >
+          <span className="text-body text-label">Default rest timer</span>
+        </InsetRow>
+
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-orange">
+              <Dumbbell className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+        >
+          <div className="flex flex-col gap-2.5 py-0.5">
+            <span className="text-body text-label">Bar weight</span>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex items-center justify-between gap-2 rounded-[8px] bg-fill-tertiary px-3 py-1.5">
+                <span className="text-footnote text-label-secondary">lb bar</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label="Default lb bar weight"
+                  value={barLbInput}
+                  onChange={(e) => setBarLbInput(e.target.value)}
+                  onBlur={() => handleBarWeightCommit('lb', barLbInput)}
+                  className="w-16 bg-transparent text-right text-body font-semibold text-label tabular-nums focus:outline-none"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 rounded-[8px] bg-fill-tertiary px-3 py-1.5">
+                <span className="text-footnote text-label-secondary">kg bar</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label="Default kg bar weight"
+                  value={barKgInput}
+                  onChange={(e) => setBarKgInput(e.target.value)}
+                  onBlur={() => handleBarWeightCommit('kg', barKgInput)}
+                  className="w-16 bg-transparent text-right text-body font-semibold text-label tabular-nums focus:outline-none"
+                />
+              </label>
+            </div>
+          </div>
+        </InsetRow>
+
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-purple">
+              <Disc3 className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+        >
+          <div className="flex flex-col gap-2.5 py-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-body text-label">Available plates</span>
+              <SegmentedControl<WeightUnit>
+                ariaLabel="Plate inventory unit"
+                value={plateUnitTab}
+                onChange={setPlateUnitTab}
+                className="w-[108px]"
+                options={[
+                  { value: 'lb', label: 'lb' },
+                  { value: 'kg', label: 'kg' },
+                ]}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {displayedPlateOptions.map((weight) => {
+                const enabled = activePlates.includes(weight);
+                return (
+                  <button
+                    key={weight}
+                    type="button"
+                    aria-pressed={enabled}
+                    onClick={() => handleTogglePlate(weight)}
+                    className={cn(
+                      'min-h-[34px] rounded-full px-3 text-footnote font-semibold tabular-nums transition-colors cursor-pointer',
+                      enabled
+                        ? 'bg-[color-mix(in_srgb,var(--system-blue)_15%,transparent)] text-tint'
+                        : 'bg-fill-tertiary text-label-secondary line-through',
+                    )}
+                  >
+                    {formatPlateWeight(weight)} {plateUnitTab}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 pt-0.5">
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label={`Add custom ${plateUnitTab} plate`}
+                placeholder={`Add custom ${plateUnitTab} plate`}
+                value={customPlateInput}
+                onChange={(e) => setCustomPlateInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomPlate();
+                  }
+                }}
+                className="h-[36px] flex-1 rounded-[8px] bg-fill-tertiary px-3 text-subhead text-label tabular-nums placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-tint"
+              />
+              <button
+                type="button"
+                aria-label="Add custom plate"
+                onClick={handleAddCustomPlate}
+                className="flex h-[36px] items-center gap-1 rounded-[8px] bg-fill-tertiary px-3 text-subhead font-semibold text-tint active:bg-fill cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                Add
+              </button>
+            </div>
+          </div>
+        </InsetRow>
+      </InsetGroup>
+      <InsetGroupFooter>
+        Your default unit, rest timer, bar weights, and plate inventory save offline and sync across your devices.
+      </InsetGroupFooter>
 
       <InsetGroupHeader>Appearance</InsetGroupHeader>
       <InsetGroup>

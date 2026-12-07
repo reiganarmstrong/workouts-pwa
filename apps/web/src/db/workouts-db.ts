@@ -5,6 +5,7 @@ import type {
   RoutineFolder,
   SyncEntityType,
   SyncOperation,
+  UserPreferences,
   Workout,
 } from '@workouts/shared';
 import Dexie, { type Table } from 'dexie';
@@ -29,6 +30,7 @@ export class WorkoutsDatabase extends Dexie {
   routineFolders!: Table<RoutineFolder, string>;
   routines!: Table<Routine, string>;
   workouts!: Table<Workout, string>;
+  userPreferences!: Table<UserPreferences, string>;
   activeWorkout!: Table<ActiveWorkoutDraft, string>;
   outbox!: Table<OutboxMutation, string>;
   syncMeta!: Table<SyncMetaRecord, string>;
@@ -59,6 +61,17 @@ export class WorkoutsDatabase extends Dexie {
       outbox: 'id, entityType, entityId, clientUpdatedAt, createdAt',
       syncMeta: 'key',
     });
+
+    this.version(4).stores({
+      exercises: 'id, userId, name, muscleGroup, equipment, trackingType, isBuiltIn, updatedAt, deletedAt',
+      routineFolders: 'id, userId, sortOrder, updatedAt, deletedAt',
+      routines: 'id, userId, folderId, sortOrder, updatedAt, deletedAt',
+      workouts: 'id, userId, routineId, startedAt, completedAt, updatedAt, deletedAt',
+      userPreferences: 'id, userId, updatedAt',
+      activeWorkout: 'id',
+      outbox: 'id, entityType, entityId, clientUpdatedAt, createdAt',
+      syncMeta: 'key',
+    });
   }
 }
 
@@ -81,6 +94,7 @@ export async function clearLocalDatabase(): Promise<void> {
       workoutsDb.routineFolders,
       workoutsDb.routines,
       workoutsDb.workouts,
+      workoutsDb.userPreferences,
       workoutsDb.activeWorkout,
       workoutsDb.outbox,
       workoutsDb.syncMeta,
@@ -90,6 +104,7 @@ export async function clearLocalDatabase(): Promise<void> {
       await workoutsDb.routineFolders.clear();
       await workoutsDb.routines.clear();
       await workoutsDb.workouts.clear();
+      await workoutsDb.userPreferences.clear();
       await workoutsDb.activeWorkout.clear();
       await workoutsDb.outbox.clear();
       await workoutsDb.syncMeta.clear();
