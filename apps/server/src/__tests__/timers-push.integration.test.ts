@@ -129,6 +129,34 @@ describe('Rest Timers & Web Push HTTP + PostgreSQL integration', () => {
     expect(aliceEmpty.subscriptions).toHaveLength(0);
   });
 
+  it('rejects push endpoints that are not https URLs on a known push service host', async () => {
+    const app = createTestApp(ctx.db);
+    const alice = await bootstrapAdmin(app, 'alice');
+    const keys = { p256dh: 'k', auth: 'a' };
+
+    for (const endpoint of [
+      'http://web.push.apple.com/device',
+      'https://169.254.169.254/latest/meta-data',
+      'https://localhost:5432/',
+      'https://evil.example.com/push',
+      'https://fcm.googleapis.com.evil.example.com/fcm/send/x',
+      'https://push.apple.com.evil.example.com/x',
+    ]) {
+      const res = await alice.client.post('/api/push/subscriptions', { endpoint, keys });
+      expect(res.status, endpoint).toBe(400);
+    }
+
+    for (const endpoint of [
+      'https://web.push.apple.com/device',
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://updates.push.services.mozilla.com/wpush/v2/abc',
+      'https://wns2-par02p.notify.windows.com/w/?token=abc',
+    ]) {
+      const res = await alice.client.post('/api/push/subscriptions', { endpoint, keys });
+      expect(res.status, endpoint).toBe(201);
+    }
+  });
+
   it('schedules, reschedules without duplicate sends, cancels, delivers due jobs, and isolates users', async () => {
     let currentTime = new Date('2026-06-01T12:00:00.000Z');
     const transport = new StubPushTransport();

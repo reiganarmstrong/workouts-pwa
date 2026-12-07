@@ -50,7 +50,10 @@ export const invites = pgTable(
   'invites',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    token: text('token').notNull().unique(),
+    /** SHA-256 of the invite token; the raw token is only ever returned at creation. */
+    tokenHash: text('token_hash').notNull().unique(),
+    /** Last characters of the raw token so admins can tell invites apart. */
+    tokenHint: text('token_hint').notNull(),
     createdByUserId: uuid('created_by_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),

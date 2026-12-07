@@ -294,6 +294,7 @@ export function SettingsScreen() {
   };
 
   const handleCopyInvite = async (invite: InviteSummary) => {
+    if (!invite.token) return;
     const url = `${window.location.origin}/invite/${invite.token}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -854,17 +855,19 @@ export function SettingsScreen() {
                     trailing={
                       isActive ? (
                         <div className="flex items-center gap-1">
-                          <Button
-                            variant="plain"
-                            aria-label="Copy invite link"
-                            onClick={() => void handleCopyInvite(invite)}
-                          >
-                            {copiedId === invite.id ? (
-                              <Check className="h-5 w-5 text-ios-green" />
-                            ) : (
-                              <Copy className="h-5 w-5" />
-                            )}
-                          </Button>
+                          {invite.token ? (
+                            <Button
+                              variant="plain"
+                              aria-label="Copy invite link"
+                              onClick={() => void handleCopyInvite(invite)}
+                            >
+                              {copiedId === invite.id ? (
+                                <Check className="h-5 w-5 text-ios-green" />
+                              ) : (
+                                <Copy className="h-5 w-5" />
+                              )}
+                            </Button>
+                          ) : null}
                           <Button
                             variant="plainDestructive"
                             aria-label="Revoke invite link"
@@ -881,7 +884,7 @@ export function SettingsScreen() {
                         {statusLabel}
                       </span>
                       <span className="truncate font-mono text-caption1 text-label-secondary">
-                        …{invite.token.slice(-8)}
+                        …{invite.tokenHint}
                       </span>
                     </div>
                     <div className="text-footnote text-label-secondary tabular-nums">
@@ -893,7 +896,8 @@ export function SettingsScreen() {
             )}
           </InsetGroup>
           <InsetGroupFooter>
-            Each invite link works once and expires automatically. Revoke unused links at any time.
+            Each invite link works once and expires automatically. Copy a link right after creating
+            it; for security it can't be shown again later. Revoke unused links at any time.
           </InsetGroupFooter>
           {inviteError ? (
             <p role="alert" className="px-8 pt-2 text-footnote text-ios-red">

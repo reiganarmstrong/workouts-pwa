@@ -24,13 +24,17 @@ import {
   syncPushRequestSchema,
 } from '@workouts/shared';
 import { and, count, desc, eq, sql } from 'drizzle-orm';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import {
   generateOpaqueToken,
   hashPassword,
+  hashSessionToken,
   timingSafeEqualStrings,
   verifyPassword,
+  verifyPasswordAgainstDummy,
 } from './auth/crypto.js';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { LoginThrottle, type LoginThrottleOptions } from './auth/login-throttle.js';
 import { computeInviteStatus, serializeInvite } from './auth/invites.js';
 import {
   consumeWebAuthnChallenge,
@@ -81,6 +85,16 @@ export interface AppConfig {
   webauthn?: Partial<WebAuthnConfig>;
   vapid?: VapidConfig | null;
   now?: () => Date;
+  loginThrottle?: LoginThrottleOptions;
+}
+
+function clientAddress(c: Context): string {
+  try {
+    return getConnInfo(c).remote.address ?? 'unknown';
+  } catch {
+    // app.request() in tests has no underlying socket
+    return 'unknown';
+  }
 }
 
 export function createApp(config: AppConfig): Hono {
@@ -89,6 +103,7 @@ export function createApp(config: AppConfig): Hono {
   const webauthnConfig = resolveWebAuthnConfig(config.webauthn);
   const requireAuth = requireUser({ db: config.db, getNow });
   const requireAdmin = requireUser({ db: config.db, getNow }, { admin: true });
+  const loginThrottle = new LoginThrottle(config.loginThrottle);
 
   app.get('/api/health', async (c) => {
     await config.db.execute(sql`SELECT 1`);
@@ -176,22 +191,34 @@ export function createApp(config: AppConfig): Hono {
       return jsonError(c, 400, 'VALIDATION_ERROR', 'Invalid login payload', parsed.error.flatten());
     }
 
+    const now = getNow();
+    const throttleKey = `${clientAddress(c)}|${parsed.data.username}`;
+    const retryAfter = loginThrottle.retryAfterSeconds(throttleKey, now);
+    if (retryAfter > 0) {
+      c.header('Retry-After', String(retryAfter));
+      return jsonError(
+        c,
+        429,
+        'TOO_MANY_ATTEMPTS',
+        'Too many failed sign-in attempts. Try again later.',
+      );
+    }
+
     const [userRow] = await config.db
       .select()
       .from(users)
       .where(eq(users.username, parsed.data.username))
       .limit(1);
 
-    if (!userRow) {
+    const valid = userRow
+      ? await verifyPassword(userRow.passwordHash, parsed.data.password)
+      : (await verifyPasswordAgainstDummy(parsed.data.password), false);
+    if (!userRow || !valid) {
+      loginThrottle.recordFailure(throttleKey, now);
       return jsonError(c, 401, 'INVALID_CREDENTIALS', 'Invalid username or password');
     }
+    loginThrottle.reset(throttleKey);
 
-    const valid = await verifyPassword(userRow.passwordHash, parsed.data.password);
-    if (!valid) {
-      return jsonError(c, 401, 'INVALID_CREDENTIALS', 'Invalid username or password');
-    }
-
-    const now = getNow();
     const session = await createSession(config.db, userRow.id, config.sessionTtlDays, now);
     setSessionCookie(c, session.token, session.expiresAt, config.cookieSecure, now);
 
@@ -235,7 +262,7 @@ export function createApp(config: AppConfig): Hono {
       const [inviteRow] = await tx
         .select()
         .from(invites)
-        .where(eq(invites.token, parsed.data.inviteToken))
+        .where(eq(invites.tokenHash, hashSessionToken(parsed.data.inviteToken)))
         .for('update')
         .limit(1);
 
@@ -343,7 +370,8 @@ export function createApp(config: AppConfig): Hono {
     const [created] = await config.db
       .insert(invites)
       .values({
-        token,
+        tokenHash: hashSessionToken(token),
+        tokenHint: token.slice(-8),
         createdByUserId: user.id,
         expiresAt,
         createdAt: now,
@@ -354,7 +382,7 @@ export function createApp(config: AppConfig): Hono {
       return jsonError(c, 500, 'INTERNAL_ERROR', 'Failed to create invite');
     }
 
-    return c.json({ invite: serializeInvite(created, now) }, 201);
+    return c.json({ invite: serializeInvite(created, now, token) }, 201);
   });
 
   app.delete('/api/invites/:id', requireAdmin, async (c) => {
@@ -389,7 +417,7 @@ export function createApp(config: AppConfig): Hono {
     const [row] = await config.db
       .select()
       .from(invites)
-      .where(eq(invites.token, token))
+      .where(eq(invites.tokenHash, hashSessionToken(token)))
       .limit(1);
 
     if (!row) {

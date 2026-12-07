@@ -132,8 +132,37 @@ export const pushSubscriptionKeysSchema = z.object({
 });
 export type PushSubscriptionKeys = z.infer<typeof pushSubscriptionKeysSchema>;
 
+/**
+ * Push services browsers actually hand out subscription endpoints for. The server POSTs to the
+ * endpoint, so anything else (internal hosts, metadata IPs, arbitrary sites) is an SSRF vector.
+ */
+const PUSH_SERVICE_HOST_PATTERNS: readonly RegExp[] = [
+  /^(?:[a-z0-9-]+\.)*push\.apple\.com$/,
+  /^fcm\.googleapis\.com$/,
+  /^(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
+  /^(?:[a-z0-9-]+\.)*notify\.windows\.com$/,
+];
+
+/** True when `endpoint` is an https URL on a known Web Push service host (default port). */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_SERVICE_HOST_PATTERNS.some((pattern) => pattern.test(host));
+}
+
 export const pushSubscriptionInputSchema = z.object({
-  endpoint: z.string().trim().url('Valid push endpoint URL is required').max(2048),
+  endpoint: z
+    .string()
+    .trim()
+    .url('Valid push endpoint URL is required')
+    .max(2048)
+    .refine(isAllowedPushEndpoint, 'Push endpoint must be https on a known push service'),
   keys: pushSubscriptionKeysSchema,
   userAgent: z.string().trim().max(512).nullable().optional(),
 });

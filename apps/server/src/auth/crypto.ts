@@ -23,6 +23,17 @@ export async function verifyPassword(passwordHash: string, password: string): Pr
   }
 }
 
+let dummyHashPromise: Promise<string> | null = null;
+
+/**
+ * Runs a full Argon2 verify against a throwaway hash so a login for an unknown username
+ * costs the same as one with a wrong password (no username enumeration via timing).
+ */
+export async function verifyPasswordAgainstDummy(password: string): Promise<void> {
+  dummyHashPromise ??= hashPassword(crypto.randomBytes(16).toString('hex'));
+  await verifyPassword(await dummyHashPromise, password);
+}
+
 export function generateOpaqueToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString('base64url');
 }

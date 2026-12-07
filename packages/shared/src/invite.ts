@@ -10,7 +10,10 @@ export type CreateInviteRequest = z.infer<typeof createInviteRequestSchema>;
 
 export const inviteSummarySchema = z.object({
   id: z.string().uuid(),
-  token: z.string(),
+  /** Raw token; only present in the create response (stored hashed server-side). */
+  token: z.string().nullable(),
+  /** Trailing characters of the token for display. */
+  tokenHint: z.string(),
   createdByUserId: z.string().uuid(),
   usedByUserId: z.string().uuid().nullable(),
   createdAt: z.string(),

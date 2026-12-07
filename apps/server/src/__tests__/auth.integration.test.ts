@@ -171,9 +171,11 @@ describe('Auth & Invites HTTP + PostgreSQL integration', () => {
     expect(invite.status).toBe('active');
 
     const listBody = (await (await admin.client.get('/api/invites')).json()) as {
-      invites: Array<{ id: string }>;
+      invites: Array<{ id: string; token: string | null; tokenHint: string }>;
     };
     expect(listBody.invites.map((i) => i.id)).toEqual([invite.id]);
+    // Tokens are stored hashed: only the create response carries the raw token
+    expect(listBody.invites[0]).toMatchObject({ token: null, tokenHint: invite.token.slice(-8) });
     expect(await (await anon.get(`/api/invites/${invite.token}`)).json()).toMatchObject({
       valid: true,
       status: 'active',
@@ -282,5 +284,42 @@ describe('Auth & Invites HTTP + PostgreSQL integration', () => {
         })
       ).status,
     ).toBe(410);
+  });
+
+  it('rate limits repeated failed logins per username with 429 until the window passes', async () => {
+    let currentTime = new Date('2026-05-01T00:00:00.000Z');
+    const app = createTestApp(ctx.db, { now: () => currentTime });
+    const anon = createTestClient(app);
+    await bootstrapAdmin(app, 'alice', 'correct-horse-battery');
+
+    for (let i = 0; i < 10; i += 1) {
+      const res = await anon.post('/api/auth/login', { username: 'alice', password: 'wrong' });
+      expect(res.status).toBe(401);
+    }
+
+    const blocked = await anon.post('/api/auth/login', {
+      username: 'alice',
+      password: 'correct-horse-battery',
+    });
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()) as unknown).toMatchObject({
+      error: { code: 'TOO_MANY_ATTEMPTS' },
+    });
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+
+    // Other usernames are unaffected
+    expect(
+      (await anon.post('/api/auth/login', { username: 'bob', password: 'wrong' })).status,
+    ).toBe(401);
+
+    currentTime = new Date('2026-05-01T00:16:00.000Z');
+    expect(
+      (
+        await anon.post('/api/auth/login', {
+          username: 'alice',
+          password: 'correct-horse-battery',
+        })
+      ).status,
+    ).toBe(200);
   });
 });

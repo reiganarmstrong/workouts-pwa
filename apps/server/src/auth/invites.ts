@@ -14,10 +14,15 @@ export function computeInviteStatus(row: InviteRow, now: Date): InviteStatus {
   return 'active';
 }
 
-export function serializeInvite(row: InviteRow, now: Date): InviteSummary {
+export function serializeInvite(
+  row: InviteRow,
+  now: Date,
+  rawToken: string | null = null,
+): InviteSummary {
   return {
     id: row.id,
-    token: row.token,
+    token: rawToken,
+    tokenHint: row.tokenHint,
     createdByUserId: row.createdByUserId,
     usedByUserId: row.usedByUserId,
     createdAt: row.createdAt.toISOString(),
