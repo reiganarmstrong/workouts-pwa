@@ -113,8 +113,10 @@ export function LargeTitleScreen({
 
   return (
     <div className="relative flex h-full w-full flex-col bg-grouped">
-      {/* At rest this only covers the status bar; once the large title scrolls away
-          it grows into a 44pt bar with the inline title and the trailing buttons. */}
+      {/* At rest a thin strip over the status bar; once the large title scrolls away
+          it grows into a 44pt bar with the inline title and the trailing buttons.
+          It must never be 0 tall: iOS colours the status bar area from an opaque
+          bar at the top edge, and without one it falls back to theme-color. */}
       <header
         className={cn(
           'fixed inset-x-0 top-0 z-20 overflow-hidden transition-[height,background-color] duration-150',
@@ -127,7 +129,7 @@ export function LargeTitleScreen({
           backgroundColor: scrolled
             ? 'var(--bar-opaque)'
             : 'var(--system-grouped-background)',
-          height: scrolled ? 'calc(var(--safe-top) + var(--nav-h))' : 'var(--safe-top)',
+          height: scrolled ? 'calc(var(--safe-top) + var(--nav-h))' : 'calc(var(--safe-top) + 8px)',
           paddingTop: 'var(--safe-top)',
           paddingLeft: 'calc(16px + var(--safe-left))',
           paddingRight: 'calc(16px + var(--safe-right))',

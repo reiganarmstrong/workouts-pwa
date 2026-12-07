@@ -48,6 +48,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       root.classList.remove('dark');
       root.dataset.theme = 'light';
     }
+    // theme-color in index.html follows the phone's appearance; follow the app's
+    // chosen theme instead, so a Dark app on a light phone doesn't get a light status bar.
+    const color = resolvedTheme === 'dark' ? '#000000' : '#F2F2F7';
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
+      meta.content = color;
+    });
   }, [resolvedTheme]);
 
   const setPreference = (next: ThemePreference) => {
