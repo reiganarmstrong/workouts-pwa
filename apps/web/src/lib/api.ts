@@ -16,6 +16,7 @@ import type {
   PasskeyRegisterVerifyRequest,
   PasskeyResponse,
   RegisterRequest,
+  RoutinesListResponse,
   SyncPullResponse,
   SyncPushRequest,
 } from '@workouts/shared';
@@ -161,5 +162,9 @@ export const api = {
 
   getExercises(): Promise<ExercisesListResponse> {
     return requestJson<ExercisesListResponse>('/api/exercises');
+  },
+
+  getRoutines(): Promise<RoutinesListResponse> {
+    return requestJson<RoutinesListResponse>('/api/routines');
   },
 };

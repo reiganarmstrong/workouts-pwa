@@ -47,6 +47,7 @@ import { invites, passkeys, users, webauthnChallenges } from './db/schema.js';
 import { jsonError } from './http/errors.js';
 import { processSyncRequest } from './sync/engine.js';
 import { listActiveExercises } from './sync/exercises-handler.js';
+import { listActiveRoutinesAndFolders } from './sync/routines-handler.js';
 
 const BOOTSTRAP_LOCK_ID = 48291041;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -818,6 +819,17 @@ export function createApp(config: AppConfig): Hono {
 
     const exerciseList = await listActiveExercises(config.db, user.id);
     return c.json({ exercises: exerciseList }, 200);
+  });
+
+  app.get('/api/routines', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const result = await listActiveRoutinesAndFolders(config.db, user.id);
+    return c.json(result, 200);
   });
 
   if (config.staticDir && fs.existsSync(config.staticDir)) {

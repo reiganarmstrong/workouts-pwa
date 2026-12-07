@@ -2,12 +2,14 @@ import type {
   EquipmentCategory,
   ExerciseTrackingType,
   MuscleGroup,
+  RoutineExercise,
   WeightUnit,
 } from '@workouts/shared';
 import {
   bigint,
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -118,9 +120,56 @@ export const exercises = pgTable(
   ],
 );
 
+export const routineFolders = pgTable(
+  'routine_folders',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isCollapsed: boolean('is_collapsed').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('routine_folders_user_id_idx').on(table.userId),
+    index('routine_folders_synced_at_idx').on(table.syncedAt),
+    index('routine_folders_user_synced_idx').on(table.userId, table.syncedAt),
+  ],
+);
+
+export const routines = pgTable(
+  'routines',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    folderId: uuid('folder_id').references(() => routineFolders.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    notes: text('notes'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    exercises: jsonb('exercises').$type<RoutineExercise[]>().notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('routines_user_id_idx').on(table.userId),
+    index('routines_folder_id_idx').on(table.folderId),
+    index('routines_synced_at_idx').on(table.syncedAt),
+    index('routines_user_synced_idx').on(table.userId, table.syncedAt),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
 export type PasskeyRow = typeof passkeys.$inferSelect;
 export type WebAuthnChallengeRow = typeof webauthnChallenges.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
+export type RoutineFolderRow = typeof routineFolders.$inferSelect;
+export type RoutineRow = typeof routines.$inferSelect;

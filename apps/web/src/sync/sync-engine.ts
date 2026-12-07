@@ -149,9 +149,13 @@ class SyncEngine {
 
       await workoutsDb.transaction(
         'rw',
-        workoutsDb.exercises,
-        workoutsDb.outbox,
-        workoutsDb.syncMeta,
+        [
+          workoutsDb.exercises,
+          workoutsDb.routineFolders,
+          workoutsDb.routines,
+          workoutsDb.outbox,
+          workoutsDb.syncMeta,
+        ],
         async () => {
           if (pushedIds.length > 0) {
             await workoutsDb.outbox.bulkDelete(pushedIds);
@@ -166,6 +170,20 @@ class SyncEngine {
           );
           if (exercisesToPut.length > 0) {
             await workoutsDb.exercises.bulkPut(exercisesToPut);
+          }
+
+          const foldersToPut = response.changes.routineFolders.filter(
+            (folder) => !inFlightEntityIds.has(folder.id),
+          );
+          if (foldersToPut.length > 0) {
+            await workoutsDb.routineFolders.bulkPut(foldersToPut);
+          }
+
+          const routinesToPut = response.changes.routines.filter(
+            (routine) => !inFlightEntityIds.has(routine.id),
+          );
+          if (routinesToPut.length > 0) {
+            await workoutsDb.routines.bulkPut(routinesToPut);
           }
 
           await setSyncMeta('lastSyncedAt', response.serverTime);
