@@ -96,7 +96,9 @@ Manifests live under `deploy/kustomize/`:
 
 - `deploy/kustomize/base/` — Application `Deployment` (non-root, read-only root filesystem, `/api/health` probes), `Service`, `ConfigMap`, and `secret.example.yaml` for connecting to an existing PostgreSQL / CloudNativePG cluster via `DATABASE_URL`.
 - `deploy/kustomize/overlays/with-postgres/` — Adds a PostgreSQL 16 `StatefulSet`, `Service`, and 10Gi `PersistentVolumeClaim`, and wires `DATABASE_URL` automatically.
-- `deploy/kustomize/overlays/tailscale/` — Adds a Tailscale Kubernetes Operator `Ingress` (`ingressClassName: tailscale`, `tls.hosts: [workouts]`) for private `https://workouts.<your-tailnet>.ts.net` HTTPS.
+- `deploy/kustomize/components/tailscale/` — Kustomize `Component` that adds a Tailscale Kubernetes Operator `Ingress` (`ingressClassName: tailscale`, `tls.hosts: [workouts]`) and the matching WebAuthn config for private `https://workouts.<your-tailnet>.ts.net` HTTPS. Add it under `components:` in any overlay.
+- `deploy/kustomize/overlays/tailscale/` — Base (external PostgreSQL) + the Tailscale component.
+- `deploy/kustomize/overlays/tailscale-with-postgres/` — Bundled PostgreSQL (`with-postgres`) + the Tailscale component.
 
 ### 1. Create secrets
 
@@ -110,12 +112,14 @@ kubectl create secret generic workouts-secret \
   --from-literal=VAPID_PRIVATE_KEY='<your-vapid-private-key>'
 ```
 
-If using the `with-postgres` overlay, also create `workouts-postgres-secret`:
+If using the `with-postgres` or `tailscale-with-postgres` overlay, also create `workouts-postgres-secret`:
 
 ```bash
 kubectl create secret generic workouts-postgres-secret \
-  --from-literal=POSTGRES_PASSWORD="$(openssl rand -base64 32)"
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 ```
+
+Use a hex (or otherwise URL-safe) password: the overlay interpolates it into `DATABASE_URL`, and base64 characters such as `/`, `+` and `=` break URL parsing.
 
 ### 2. Deploy
 
@@ -136,14 +140,15 @@ kubectl apply -k deploy/kustomize/overlays/with-postgres
 **Option C — Private HTTPS via Tailscale Kubernetes Operator:**
 
 1. Ensure the [Tailscale Kubernetes Operator](https://tailscale.com/kb/1236/kubernetes-operator) is installed and **MagicDNS** + **HTTPS Certificates** are enabled in your Tailscale Admin Console.
-2. In your overlay (or by editing `deploy/kustomize/overlays/tailscale/kustomization.yaml`), replace `<your-tailnet>` with your tailnet MagicDNS suffix:
+2. In your overlay (or by editing `deploy/kustomize/components/tailscale/kustomization.yaml`), replace `<your-tailnet>` with your tailnet MagicDNS suffix:
    - `WEBAUTHN_RP_ID`: `workouts.<your-tailnet>.ts.net`
    - `WEBAUTHN_ORIGIN`: `https://workouts.<your-tailnet>.ts.net`
-   - (Optional) Change `../../base` to `../with-postgres` to bundle PostgreSQL with Tailscale in one overlay.
-3. Apply:
+3. Apply the overlay with external PostgreSQL, or the one that also bundles PostgreSQL:
 
    ```bash
    kubectl apply -k deploy/kustomize/overlays/tailscale
+   # or
+   kubectl apply -k deploy/kustomize/overlays/tailscale-with-postgres
    ```
 
 ## iPhone setup (Home Screen, Face ID passkeys and Web Push)

@@ -140,7 +140,8 @@ jobs:
           for target in \
             deploy/kustomize/base \
             deploy/kustomize/overlays/with-postgres \
-            deploy/kustomize/overlays/tailscale; do
+            deploy/kustomize/overlays/tailscale \
+            deploy/kustomize/overlays/tailscale-with-postgres; do
             echo "Validating $target"
             kustomize build "$target" > /dev/null
           done

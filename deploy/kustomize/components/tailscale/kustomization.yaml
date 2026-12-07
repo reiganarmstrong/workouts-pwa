@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Reusable Tailscale HTTPS layer: add it under `components:` in any overlay
+# (see overlays/tailscale and overlays/tailscale-with-postgres).
+resources:
+  - ingress.yaml
+
+# Update WEBAUTHN_RP_ID and WEBAUTHN_ORIGIN to match your Tailscale MagicDNS
+# hostname (`workouts.<your-tailnet>.ts.net`), found in the Tailscale Admin
+# Console under DNS -> Tailnet name. Both Passkeys (Face ID / Touch ID) and
+# iOS Home Screen Web Push require this exact HTTPS hostname.
+patches:
+  - target:
+      kind: ConfigMap
+      name: workouts-config
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: workouts-config
+      data:
+        WEBAUTHN_RP_ID: "workouts.<your-tailnet>.ts.net"
+        WEBAUTHN_ORIGIN: "https://workouts.<your-tailnet>.ts.net"

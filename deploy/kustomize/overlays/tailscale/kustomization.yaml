@@ -1,26 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Uses the base deployment (external PostgreSQL via DATABASE_URL).
-# To bundle the PostgreSQL StatefulSet together with Tailscale HTTPS, change
-# `../../base` below to `../with-postgres` in your own overlay.
+# Base deployment (external PostgreSQL via DATABASE_URL) + Tailscale HTTPS.
+# For the bundled PostgreSQL StatefulSet, use overlays/tailscale-with-postgres.
 resources:
   - ../../base
-  - ingress.yaml
 
-# Update WEBAUTHN_RP_ID and WEBAUTHN_ORIGIN to match your Tailscale MagicDNS
-# hostname (`workouts.<your-tailnet>.ts.net`), found in the Tailscale Admin
-# Console under DNS -> Tailnet name. Both Passkeys (Face ID / Touch ID) and
-# iOS Home Screen Web Push require this exact HTTPS hostname.
-patches:
-  - target:
-      kind: ConfigMap
-      name: workouts-config
-    patch: |-
-      apiVersion: v1
-      kind: ConfigMap
-      metadata:
-        name: workouts-config
-      data:
-        WEBAUTHN_RP_ID: "workouts.<your-tailnet>.ts.net"
-        WEBAUTHN_ORIGIN: "https://workouts.<your-tailnet>.ts.net"
+components:
+  - ../../components/tailscale
