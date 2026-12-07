@@ -6,6 +6,7 @@ import type {
   SyncPullResponse,
   SyncPushRequest,
 } from '@workouts/shared';
+import { sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import {
   applyExerciseMutation,
@@ -62,15 +63,41 @@ const ENTITY_HANDLERS: Record<SyncEntityType, SyncEntityHandler> = {
   },
 };
 
+/** Advisory-lock namespace for per-user sync writes (first key of the two-int form). */
+const USER_SYNC_LOCK_NAMESPACE = 48291042;
+
+/**
+ * Serializes every transaction that stamps `syncedAt` for a user's rows (sync, CSV import).
+ * Held until the caller's transaction ends. Read the server clock only after acquiring it:
+ * then no transaction can commit a `syncedAt` earlier than a cursor already handed out.
+ */
+export async function lockUserSync(tx: DbOrTx, userId: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(${USER_SYNC_LOCK_NAMESPACE}, hashtext(${userId}))`,
+  );
+}
+
+/**
+ * Keeps the user's sync lock until the clock has moved past `serverNow`, so the next holder
+ * can never read the same millisecond and stamp rows equal to the cursor this one returns.
+ */
+async function waitForClockToPass(serverNow: Date, getNow: () => Date): Promise<void> {
+  if (getNow().getTime() <= serverNow.getTime()) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+
 export async function processSyncRequest(
   db: Database,
   userId: string,
   request: SyncPushRequest,
-  serverNow: Date,
+  getNow: () => Date,
 ): Promise<SyncPullResponse> {
   const since = request.lastSyncedAt ? new Date(request.lastSyncedAt) : null;
 
   return db.transaction(async (tx) => {
+    await lockUserSync(tx, userId);
+    const serverNow = getNow();
     const results: SyncMutationResult[] = [];
 
     for (const mutation of request.mutations) {
@@ -86,6 +113,8 @@ export async function processSyncRequest(
       workouts: await pullWorkoutChanges(tx, userId, since),
       userPreferences: await pullUserPreferencesChanges(tx, userId, since),
     };
+
+    await waitForClockToPass(serverNow, getNow);
 
     return {
       serverTime: serverNow.toISOString(),

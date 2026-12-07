@@ -131,7 +131,7 @@ describe('Workouts Sync & API HTTP + PostgreSQL integration', () => {
   });
 
   it('enforces LWW conflict resolution and sticky soft-delete tombstones', async () => {
-    let currentTime = new Date('2026-02-02T10:00:00.000Z');
+    let currentTime = new Date('2026-02-02T10:05:00.000Z');
     const app = createTestApp(ctx.db, { now: () => currentTime });
     const alice = await bootstrapAdmin(app, 'alice');
     const workoutId = crypto.randomUUID();

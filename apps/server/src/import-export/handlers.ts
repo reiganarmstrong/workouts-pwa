@@ -18,6 +18,7 @@ import { exercises, workouts, type ExerciseRow } from '../db/schema.js';
 import { serializeExercise, type DbOrTx } from '../sync/exercises-handler.js';
 import { listActiveRoutinesAndFolders } from '../sync/routines-handler.js';
 import { listActiveWorkouts } from '../sync/workouts-handler.js';
+import { lockUserSync } from '../sync/engine.js';
 
 function normalizeExerciseName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -164,11 +165,15 @@ export async function confirmStrongCsvImport(
   db: Database,
   userId: string,
   csvText: string,
-  now: Date,
+  getNow: () => Date,
 ): Promise<StrongImportConfirmResponse> {
   const parsed = parseStrongCsv(csvText);
 
   return db.transaction(async (tx) => {
+    // Serializes with sync and other imports: a concurrent confirm sees this one's
+    // fingerprints (no duplicate workouts), and `syncedAt` never lands behind a pull cursor.
+    await lockUserSync(tx, userId);
+    const now = getNow();
     const [exerciseByName, existingFingerprints] = await Promise.all([
       loadActiveExerciseMap(tx, userId),
       loadExistingWorkoutFingerprints(tx, userId),

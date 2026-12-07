@@ -122,6 +122,8 @@ export class TimerPushScheduler {
             and(
               eq(scheduledTimerPushes.id, job.id),
               eq(scheduledTimerPushes.status, 'pending'),
+              // A reschedule (+15s) that lands mid-send moves endsAt; leave that job pending.
+              eq(scheduledTimerPushes.endsAt, job.endsAt),
             ),
           );
       }

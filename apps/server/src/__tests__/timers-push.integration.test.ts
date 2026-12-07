@@ -268,4 +268,44 @@ describe('Rest Timers & Web Push HTTP + PostgreSQL integration', () => {
     ).json()) as PushSubscriptionsListResponse;
     expect(list.subscriptions.map((s) => s.endpoint)).toEqual([activeEndpoint]);
   });
+
+  it('keeps a timer pending when it is rescheduled while its push is being sent', async () => {
+    const app = createTestApp(ctx.db);
+    const alice = await bootstrapAdmin(app, 'alice');
+    await alice.client.post('/api/push/subscriptions', {
+      endpoint: 'https://web.push.apple.com/alice-race',
+      keys: { p256dh: 'k', auth: 'a' },
+    });
+    await alice.client.post('/api/timers/schedule', {
+      timerId: 'timer-race-1',
+      endsAt: '2026-06-01T12:01:00.000Z',
+    });
+
+    class ReschedulingTransport extends StubPushTransport {
+      override async send(
+        subscription: PushSubscriptionRecord,
+        payload: PushNotificationPayload,
+      ): Promise<PushSendResult> {
+        // The user taps +15s while the first notification is in flight
+        await alice.client.post('/api/timers/schedule', {
+          timerId: 'timer-race-1',
+          endsAt: '2026-06-01T12:01:15.000Z',
+        });
+        return super.send(subscription, payload);
+      }
+    }
+    const transport = new ReschedulingTransport();
+    const scheduler = new TimerPushScheduler(ctx.db, transport);
+
+    expect(await scheduler.processDueJobs(new Date('2026-06-01T12:01:00.000Z'))).toMatchObject({
+      processed: 1,
+    });
+
+    const plain = new StubPushTransport();
+    const rerun = await new TimerPushScheduler(ctx.db, plain).processDueJobs(
+      new Date('2026-06-01T12:01:15.000Z'),
+    );
+    expect(rerun).toMatchObject({ processed: 1, sent: 1 });
+    expect(plain.sent).toHaveLength(1);
+  });
 });

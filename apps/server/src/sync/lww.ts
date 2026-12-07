@@ -44,6 +44,8 @@ export interface ApplyLwwMutationOptions<T extends LwwTable> {
  * (upsert: TOMBSTONE_DELETED, repeated delete: applied) -> LWW (older is stale; on a tie an
  * upsert is stale and a delete wins) -> delete of a missing row is applied -> tombstone or
  * upsert write.
+ *
+ * `clientUpdatedAt` is clamped to `serverNow` before it is compared or stored.
  */
 export async function applyLwwMutation<T extends LwwTable>(
   tx: DbOrTx,
@@ -63,7 +65,10 @@ export async function applyLwwMutation<T extends LwwTable>(
     ...(reason === undefined ? {} : { reason }),
   });
 
-  const clientUpdatedAt = new Date(mutation.clientUpdatedAt);
+  // Never trust a client clock ahead of ours: a fast clock would otherwise win LWW forever.
+  const clientUpdatedAt = new Date(
+    Math.min(new Date(mutation.clientUpdatedAt).getTime(), serverNow.getTime()),
+  );
   const [existing] = await tx
     .select()
     .from(table)

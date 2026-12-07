@@ -253,4 +253,22 @@ describe('Strong CSV Import & Data Export HTTP + PostgreSQL integration', () => 
       },
     ]);
   });
+
+  it('imports each workout once when two confirms for the same CSV race', async () => {
+    const app = createTestApp(ctx.db, { now: () => new Date('2025-04-01T10:00:00.000Z') });
+    const alice = await bootstrapAdmin(app, 'alice');
+
+    const [a, b] = await Promise.all([
+      alice.client.post('/api/import/strong-csv/confirm', { csvText: SAMPLE_STRONG_CSV }),
+      alice.client.post('/api/import/strong-csv/confirm', { csvText: SAMPLE_STRONG_CSV }),
+    ]);
+    const results = [await a.json(), await b.json()].map((body) =>
+      strongImportConfirmResponseSchema.parse(body),
+    );
+    expect(results.map((r) => r.importedWorkouts).sort()).toEqual([0, 2]);
+
+    const pull = await alice.client.sync();
+    expect(pull.changes.workouts).toHaveLength(2);
+    expect(pull.changes.exercises.filter((e) => e.name === 'Zercher Squat Custom')).toHaveLength(1);
+  });
 });

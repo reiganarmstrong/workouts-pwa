@@ -801,7 +801,6 @@ export function createApp(config: AppConfig): Hono {
   });
 
   app.post('/api/sync', requireAuth, async (c) => {
-    const now = c.get('now');
     const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
@@ -816,7 +815,7 @@ export function createApp(config: AppConfig): Hono {
       );
     }
 
-    const response = await processSyncRequest(config.db, user.id, parsed.data, now);
+    const response = await processSyncRequest(config.db, user.id, parsed.data, getNow);
     return c.json(response, 200);
   });
 
@@ -1058,7 +1057,6 @@ export function createApp(config: AppConfig): Hono {
   });
 
   app.post('/api/import/strong-csv/confirm', requireAuth, async (c) => {
-    const now = c.get('now');
     const user = c.get('user');
 
     const rawBody = await c.req.json().catch(() => null);
@@ -1073,7 +1071,7 @@ export function createApp(config: AppConfig): Hono {
       );
     }
 
-    const result = await confirmStrongCsvImport(config.db, user.id, parsed.data.csvText, now);
+    const result = await confirmStrongCsvImport(config.db, user.id, parsed.data.csvText, getNow);
     return c.json(result, 200);
   });
 
