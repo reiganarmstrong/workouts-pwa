@@ -1,6 +1,8 @@
 import { formatTimer, getRemainingSeconds, getTimerProgress } from '@workouts/shared';
 import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { cn } from '@/lib/cn';
+import { usePresence, useRetainedValue } from '@/lib/motion';
 import { useActiveWorkout } from './ActiveWorkoutContext';
 
 interface RestTimerBarProps {
@@ -13,8 +15,8 @@ interface RestTimerBarProps {
 
 export function RestTimerBar({ placement }: RestTimerBarProps) {
   const {
-    restTimer,
-    restCompleteNotice,
+    restTimer: liveTimer,
+    restCompleteNotice: liveNotice,
     adjustActiveRestTimer,
     skipRestTimer,
     dismissRestCompleteNotice,
@@ -23,8 +25,19 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
 
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // Keep showing the last bar while it animates out (timer skipped, notice dismissed).
+  const { mounted, closing } = usePresence(Boolean(liveTimer || liveNotice));
+  const retainedTimer = useRetainedValue(liveTimer);
+  const retainedNotice = useRetainedValue(liveNotice);
+  const liveMode = liveTimer ? 'timer' : liveNotice ? 'notice' : null;
+  const [mode, setMode] = useState(liveMode);
+  if (liveMode && liveMode !== mode) setMode(liveMode);
+  const restTimer = mode === 'timer' ? (liveTimer ?? (closing ? retainedTimer : null)) : null;
+  const restCompleteNotice =
+    mode === 'notice' && !liveTimer ? (liveNotice ?? (closing ? retainedNotice : null)) : null;
+
   useEffect(() => {
-    if (!restTimer) return;
+    if (!liveTimer) return;
     setNowMs(Date.now());
     const interval = window.setInterval(() => {
       setNowMs(Date.now());
@@ -39,9 +52,9 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [restTimer]);
+  }, [liveTimer]);
 
-  if (!restTimer && !restCompleteNotice) {
+  if (!mounted || (!restTimer && !restCompleteNotice)) {
     return null;
   }
 
@@ -58,11 +71,17 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
           paddingRight: 'var(--safe-right)',
         };
 
+  const containerClass = cn(
+    'fixed inset-x-2 z-40 mx-auto max-w-[560px]',
+    closing ? 'accessory-dismiss pointer-events-none' : 'accessory-present',
+  );
+
   if (restCompleteNotice && !restTimer) {
     return (
       <div
-        className="accessory-present fixed inset-x-2 z-40 mx-auto max-w-[560px]"
+        className={containerClass}
         style={containerStyle}
+        aria-hidden={closing || undefined}
       >
         <button
           type="button"
@@ -104,8 +123,9 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
 
   return (
     <div
-      className="accessory-present fixed inset-x-2 z-40 mx-auto max-w-[560px]"
+      className={containerClass}
       style={containerStyle}
+      aria-hidden={closing || undefined}
     >
       <div
         data-testid="rest-timer-bar"

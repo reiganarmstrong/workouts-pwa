@@ -441,6 +441,17 @@
   animation: accessory-present 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
+@keyframes accessory-dismiss {
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+}
+
+.accessory-dismiss {
+  animation: accessory-dismiss var(--dismiss-ms) var(--dismiss-ease) forwards;
+}
+
 /* Reduced motion (§4.6, §7): present, dismiss, push and pop happen instantly. */
 @media (prefers-reduced-motion: reduce) {
   *,
