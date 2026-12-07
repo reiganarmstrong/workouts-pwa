@@ -19,6 +19,7 @@ import { LargeTitleScreen } from '@/components/layout/AppShell';
 import { InsetGroup, InsetRow } from '@/components/ui/grouped-list';
 import { workoutsDb } from '@/db/workouts-db';
 import { useAuth } from '@/lib/auth';
+import { useWeightUnits } from '@/lib/units';
 import { useSyncStatus } from '@/sync/sync-engine';
 
 function pickBestSet(sets: WorkoutSet[]): WorkoutSet | null {
@@ -64,21 +65,11 @@ export function HistoryScreen() {
     [exercises],
   );
 
-  const exerciseUnits = useMemo(() => {
-    const map: Record<string, WeightUnit | null> = {};
-    for (const ex of exercises) {
-      map[ex.id] = ex.unitOverride;
-    }
-    return map;
-  }, [exercises]);
+  const { defaultUnit, unitFor, analyticsOptions } = useWeightUnits();
 
   const prSummary = useMemo(
-    () =>
-      detectPersonalRecords(workouts, {
-        defaultUnit: 'lb',
-        exerciseUnits,
-      }),
-    [workouts, exerciseUnits],
+    () => detectPersonalRecords(workouts, analyticsOptions),
+    [workouts, analyticsOptions],
   );
 
   const sortedWorkouts = useMemo(
@@ -188,7 +179,7 @@ export function HistoryScreen() {
 
               <div className="space-y-4 px-4">
                 {items.map((workout) => {
-                  const stats = computeWorkoutStats(workout);
+                  const stats = computeWorkoutStats(workout, analyticsOptions);
                   const workoutPRs = prSummary.byWorkoutId[workout.id] ?? [];
                   const prExerciseIds = new Set(workoutPRs.map((pr) => pr.exerciseId));
                   const dateLabel = new Date(workout.completedAt).toLocaleDateString('en-US', {
@@ -196,10 +187,7 @@ export function HistoryScreen() {
                     month: 'short',
                     day: 'numeric',
                   });
-                  const summaryUnit: WeightUnit =
-                    workout.exercises.find((ex) => ex.unitOverride)?.unitOverride ??
-                    exerciseById.get(workout.exercises[0]?.exerciseId ?? '')?.unitOverride ??
-                    'lb';
+                  const summaryUnit = defaultUnit;
 
                   return (
                     <article
@@ -252,8 +240,7 @@ export function HistoryScreen() {
                         <div className="border-t border-separator/40 divide-y divide-separator/40">
                           {workout.exercises.map((item) => {
                             const exercise = exerciseById.get(item.exerciseId);
-                            const unit: WeightUnit =
-                              item.unitOverride ?? exercise?.unitOverride ?? 'lb';
+                            const unit = unitFor(item.exerciseId, item.unitOverride);
                             const completedCount = item.sets.filter((s) => s.isCompleted).length;
                             const setCount = completedCount > 0 ? completedCount : item.sets.length;
                             const bestSet = pickBestSet(item.sets);

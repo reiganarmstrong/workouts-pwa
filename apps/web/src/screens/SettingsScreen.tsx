@@ -94,7 +94,7 @@ export function SettingsScreen() {
   const [barKgInput, setBarKgInput] = useState<string>(() =>
     formatWeight(workoutPrefs.barWeightKg, PLATE_WEIGHT_FORMAT),
   );
-  const [plateUnitTab, setPlateUnitTab] = useState<WeightUnit>('lb');
+  const [plateUnitTab, setPlateUnitTab] = useState<WeightUnit>(workoutPrefs.defaultUnit);
   const [customPlateInput, setCustomPlateInput] = useState<string>('');
 
   useEffect(() => {

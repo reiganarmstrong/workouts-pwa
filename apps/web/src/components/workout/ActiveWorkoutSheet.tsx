@@ -42,6 +42,7 @@ import { workoutsDb } from '@/db/workouts-db';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { unlockAudioContext } from '@/lib/web-audio';
+import { useWeightUnits } from '@/lib/units';
 import { useUserPreferences } from '@/sync/preferences-repo';
 import {
   cleanupOrphanWorkoutSupersets,
@@ -176,21 +177,11 @@ export function ActiveWorkoutSheet() {
     [] as Workout[],
   );
 
-  const exerciseUnits = useMemo(() => {
-    const map: Record<string, WeightUnit | null> = {};
-    for (const ex of exercises) {
-      map[ex.id] = ex.unitOverride;
-    }
-    return map;
-  }, [exercises]);
+  const { unitFor, analyticsOptions } = useWeightUnits();
 
   const priorPRSummary = useMemo(
-    () =>
-      detectPersonalRecords(priorWorkouts, {
-        defaultUnit: 'lb',
-        exerciseUnits,
-      }),
-    [priorWorkouts, exerciseUnits],
+    () => detectPersonalRecords(priorWorkouts, analyticsOptions),
+    [priorWorkouts, analyticsOptions],
   );
 
   const sourceRoutine = useLiveQuery(
@@ -568,7 +559,7 @@ export function ActiveWorkoutSheet() {
   const renderExerciseBlock = (item: WorkoutExercise, index: number) => {
     const exercise = exerciseById.get(item.exerciseId);
     const trackingType: ExerciseTrackingType = exercise?.trackingType ?? 'weight_reps';
-    const unit: WeightUnit = item.unitOverride ?? exercise?.unitOverride ?? preferences.defaultUnit;
+    const unit: WeightUnit = unitFor(item.exerciseId, item.unitOverride);
     const prevSets = previousByExerciseId.get(item.exerciseId) ?? [];
     const showNoteInput = Boolean(item.notes) || Boolean(visibleNotesIds[item.id]);
     const isBarbell = exercise?.equipment === 'barbell';
@@ -731,9 +722,8 @@ export function ActiveWorkoutSheet() {
 
             const livePRs = set.isCompleted
               ? detectLiveSetPRs(item.exerciseId, set, priorWorkouts, {
+                  ...analyticsOptions,
                   setUnit: unit,
-                  defaultUnit: 'lb',
-                  exerciseUnits,
                   priorSummary: priorPRSummary,
                 })
               : [];

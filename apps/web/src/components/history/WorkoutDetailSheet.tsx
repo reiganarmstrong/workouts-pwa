@@ -31,6 +31,7 @@ import { InsetGroup, InsetGroupHeader, InsetRow } from '@/components/ui/grouped-
 import { Input } from '@/components/ui/input';
 import { Sheet } from '@/components/ui/sheet';
 import { cn } from '@/lib/cn';
+import { useWeightUnits } from '@/lib/units';
 import {
   createEmptyWorkoutSet,
   deleteCompletedWorkout,
@@ -57,6 +58,7 @@ export function WorkoutDetailSheet({
   onClose,
   onSelectExercise,
 }: WorkoutDetailSheetProps) {
+  const { defaultUnit, unitFor, analyticsOptions } = useWeightUnits();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<Workout | null>(null);
   const [saving, setSaving] = useState(false);
@@ -82,7 +84,7 @@ export function WorkoutDetailSheet({
   if (!open || !workout || !draft) return null;
 
   const activeData = isEditing ? draft : workout;
-  const stats = computeWorkoutStats(activeData);
+  const stats = computeWorkoutStats(activeData, analyticsOptions);
   const completedDate = new Date(activeData.completedAt);
   const dateLabel = completedDate.toLocaleDateString('en-US', {
     weekday: 'long',
@@ -95,11 +97,8 @@ export function WorkoutDetailSheet({
     minute: '2-digit',
   });
 
-  // Derive display unit from first weighted exercise or fallback 'lb'
-  const summaryUnit: WeightUnit =
-    activeData.exercises.find((ex) => ex.unitOverride)?.unitOverride ??
-    exerciseById.get(activeData.exercises[0]?.exerciseId ?? '')?.unitOverride ??
-    'lb';
+  // Volume is converted into the user's preferred unit
+  const summaryUnit = defaultUnit;
 
   const handleSave = async () => {
     if (saving) return;
@@ -363,7 +362,7 @@ export function WorkoutDetailSheet({
             {activeData.exercises.map((item, exIndex) => {
               const exercise = exerciseById.get(item.exerciseId);
               const trackingType: ExerciseTrackingType = exercise?.trackingType ?? 'weight_reps';
-              const unit: WeightUnit = item.unitOverride ?? exercise?.unitOverride ?? 'lb';
+              const unit: WeightUnit = unitFor(item.exerciseId, item.unitOverride);
               const exerciseSessionPRs = workoutPRs.filter(
                 (pr) => pr.exerciseId === item.exerciseId && pr.type === 'best_session_volume',
               );

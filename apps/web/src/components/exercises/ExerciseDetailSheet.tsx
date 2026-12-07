@@ -2,6 +2,9 @@ import {
   EQUIPMENT_LABELS,
   MUSCLE_GROUP_LABELS,
   PERSONAL_RECORD_LABELS,
+  convertWeight,
+  personalRecordTypesFor,
+  type PersonalRecordType,
   TRACKING_TYPE_LABELS,
   buildExerciseProgressSeries,
   detectPersonalRecords,
@@ -35,6 +38,20 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Sheet } from '@/components/ui/sheet';
 import { workoutsDb } from '@/db/workouts-db';
 import { useAuth } from '@/lib/auth';
+import { useWeightUnits } from '@/lib/units';
+
+const PR_ROW_ORDER: readonly PersonalRecordType[] = [
+  'best_1rm',
+  'heaviest_weight',
+  'best_set_volume',
+  'best_session_volume',
+  'least_assistance',
+];
+
+const PR_ROW_LABELS: Record<PersonalRecordType, string> = {
+  ...PERSONAL_RECORD_LABELS,
+  best_1rm: 'Estimated 1RM',
+};
 
 type ChartMetric = 'est1rm' | 'maxWeight' | 'totalVolume' | 'maxReps';
 
@@ -93,24 +110,22 @@ export function ExerciseDetailSheet({
     [] as Workout[],
   );
 
-  const displayUnit: WeightUnit = exercise?.unitOverride ?? 'lb';
+  const { defaultUnit, analyticsOptions } = useWeightUnits();
+  // Every session is converted (via LB_TO_KG) into this one unit before charting.
+  const displayUnit: WeightUnit = exercise?.unitOverride ?? defaultUnit;
 
   const series = useMemo(() => {
     if (!exercise) return [];
     return buildExerciseProgressSeries(exercise.id, workouts, {
-      defaultUnit: 'lb',
+      ...analyticsOptions,
       displayUnit,
-      exerciseUnits: { [exercise.id]: exercise.unitOverride },
     });
-  }, [exercise, workouts, displayUnit]);
+  }, [exercise, workouts, displayUnit, analyticsOptions]);
 
   const prSummary = useMemo(() => {
     if (!exercise) return null;
-    return detectPersonalRecords(workouts, {
-      defaultUnit: 'lb',
-      exerciseUnits: { [exercise.id]: exercise.unitOverride },
-    });
-  }, [exercise, workouts]);
+    return detectPersonalRecords(workouts, analyticsOptions);
+  }, [exercise, workouts, analyticsOptions]);
 
   const chartData = useMemo<ChartDatum[]>(() => {
     return series.map((point, index) => {
@@ -380,62 +395,26 @@ export function ExerciseDetailSheet({
         {/* Personal Records Summary */}
         <InsetGroupHeader className="pt-5">Personal records</InsetGroupHeader>
         <InsetGroup>
-          <InsetRow
-            leading={
-              <Trophy className="h-4 w-4 text-pr" aria-hidden="true" />
-            }
-            trailing={
-              <span className="text-body font-semibold text-label tabular-nums">
-                {allTimeBests?.best_1rm
-                  ? `${formatWeight(allTimeBests.best_1rm.value)} ${allTimeBests.best_1rm.unit}`
-                  : '—'}
-              </span>
-            }
-          >
-            <span className="text-body text-label">Estimated 1RM</span>
-          </InsetRow>
-          <InsetRow
-            leading={
-              <Trophy className="h-4 w-4 text-pr" aria-hidden="true" />
-            }
-            trailing={
-              <span className="text-body font-semibold text-label tabular-nums">
-                {allTimeBests?.heaviest_weight
-                  ? `${formatWeight(allTimeBests.heaviest_weight.value)} ${allTimeBests.heaviest_weight.unit}`
-                  : '—'}
-              </span>
-            }
-          >
-            <span className="text-body text-label">Heaviest weight</span>
-          </InsetRow>
-          <InsetRow
-            leading={
-              <Trophy className="h-4 w-4 text-pr" aria-hidden="true" />
-            }
-            trailing={
-              <span className="text-body font-semibold text-label tabular-nums">
-                {allTimeBests?.best_set_volume
-                  ? `${formatWeight(allTimeBests.best_set_volume.value)} ${allTimeBests.best_set_volume.unit}`
-                  : '—'}
-              </span>
-            }
-          >
-            <span className="text-body text-label">Best set volume</span>
-          </InsetRow>
-          <InsetRow
-            leading={
-              <Trophy className="h-4 w-4 text-pr" aria-hidden="true" />
-            }
-            trailing={
-              <span className="text-body font-semibold text-label tabular-nums">
-                {allTimeBests?.best_session_volume
-                  ? `${formatWeight(allTimeBests.best_session_volume.value)} ${allTimeBests.best_session_volume.unit}`
-                  : '—'}
-              </span>
-            }
-          >
-            <span className="text-body text-label">Best session volume</span>
-          </InsetRow>
+          {PR_ROW_ORDER.filter((type) =>
+            personalRecordTypesFor(exercise.trackingType).includes(type),
+          ).map((type) => {
+            const best = allTimeBests?.[type];
+            return (
+              <InsetRow
+                key={type}
+                leading={<Trophy className="h-4 w-4 text-pr" aria-hidden="true" />}
+                trailing={
+                  <span className="text-body font-semibold text-label tabular-nums">
+                    {best
+                      ? `${formatWeight(convertWeight(best.value, best.unit, displayUnit))} ${displayUnit}`
+                      : '—'}
+                  </span>
+                }
+              >
+                <span className="text-body text-label">{PR_ROW_LABELS[type]}</span>
+              </InsetRow>
+            );
+          })}
         </InsetGroup>
         <InsetGroupFooter>
           Estimated 1RM uses the Epley formula. Warm-up sets are excluded from personal records.

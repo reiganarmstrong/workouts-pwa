@@ -5,6 +5,8 @@ import {
   detectLiveSetPRs,
   detectPersonalRecords,
   estimateOneRepMax,
+  estimateOneRepMaxBrzycki,
+  resolveWeightUnit,
 } from '../analytics.js';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workout.js';
 
@@ -359,5 +361,112 @@ describe('buildExerciseProgressSeries', () => {
     expect(series[1]?.est1rm).toBeCloseTo(367.5, 3);
     expect(series[1]?.totalVolume).toBe(3775); // 1575 + 2200 (warmup excluded)
     expect(series[1]?.maxReps).toBe(8);
+  });
+});
+
+describe('estimateOneRepMaxBrzycki', () => {
+  it('computes weight * 36 / (37 - reps) and returns the weight itself for a single', () => {
+    expect(estimateOneRepMaxBrzycki(225, 1)).toBe(225);
+    // 100 * 36 / 27 = 133.333...
+    expect(estimateOneRepMaxBrzycki(100, 10)).toBeCloseTo(133.3333, 3);
+    // 200 * 36 / 32 = 225
+    expect(estimateOneRepMaxBrzycki(200, 5)).toBeCloseTo(225, 5);
+  });
+
+  it('returns 0 for invalid inputs and rep counts where the formula breaks down', () => {
+    expect(estimateOneRepMaxBrzycki(0, 5)).toBe(0);
+    expect(estimateOneRepMaxBrzycki(100, 0)).toBe(0);
+    expect(estimateOneRepMaxBrzycki(100, 37)).toBe(0);
+    expect(estimateOneRepMaxBrzycki(Number.NaN, 5)).toBe(0);
+  });
+
+  it('is selectable on estimateOneRepMax while Epley stays the default', () => {
+    expect(estimateOneRepMax(100, 10)).toBeCloseTo(133.3333, 3); // Epley: 100 * (1 + 10/30)
+    expect(estimateOneRepMax(200, 5, 'brzycki')).toBeCloseTo(225, 5);
+    expect(estimateOneRepMax(200, 5, 'epley')).toBeCloseTo(233.3333, 3);
+  });
+});
+
+describe('resolveWeightUnit', () => {
+  it('prefers the workout override, then the exercise override, then the user default', () => {
+    expect(resolveWeightUnit({ workoutOverride: 'kg', exerciseOverride: 'lb', defaultUnit: 'lb' })).toBe('kg');
+    expect(resolveWeightUnit({ workoutOverride: null, exerciseOverride: 'kg', defaultUnit: 'lb' })).toBe('kg');
+    expect(resolveWeightUnit({ exerciseOverride: null, defaultUnit: 'kg' })).toBe('kg');
+  });
+});
+
+describe('detectPersonalRecords by tracking type', () => {
+  const PULLUP = 'assisted-pullup';
+  const CARRY = 'farmers-carry';
+  const PLANK = 'plank';
+
+  it('treats less assistance as better for assisted bodyweight and never uses assistance as load', () => {
+    const w1 = makeWorkout(
+      [makeExercise(PULLUP, [makeSet({ weight: 50, reps: 8 })])],
+      { completedAt: '2026-10-01T10:45:00.000Z' },
+    );
+    const w2 = makeWorkout(
+      [makeExercise(PULLUP, [makeSet({ weight: 30, reps: 8 })])],
+      { completedAt: '2026-10-03T10:45:00.000Z' },
+    );
+    const w3 = makeWorkout(
+      [makeExercise(PULLUP, [makeSet({ weight: 70, reps: 12 })])],
+      { completedAt: '2026-10-05T10:45:00.000Z' },
+    );
+    const summary = detectPersonalRecords([w3, w1, w2], {
+      defaultUnit: 'lb',
+      exerciseTrackingTypes: { [PULLUP]: 'assisted_bodyweight' },
+    });
+
+    expect(summary.records.map((r) => [r.workoutId, r.type, r.value])).toEqual([
+      [w1.id, 'least_assistance', 50],
+      [w2.id, 'least_assistance', 30],
+    ]);
+  });
+
+  it('counts an unassisted set (0 assistance) as the best assisted result', () => {
+    const prior = [
+      makeWorkout([makeExercise(PULLUP, [makeSet({ weight: 20, reps: 5 })])]),
+    ];
+    const options = {
+      defaultUnit: 'lb' as const,
+      exerciseTrackingTypes: { [PULLUP]: 'assisted_bodyweight' as const },
+    };
+    expect(detectLiveSetPRs(PULLUP, makeSet({ weight: 0, reps: 5 }), prior, options)).toEqual([
+      'least_assistance',
+    ]);
+    expect(detectLiveSetPRs(PULLUP, makeSet({ weight: 40, reps: 15 }), prior, options)).toEqual([]);
+  });
+
+  it('only awards heaviest weight for loaded duration and distance exercises', () => {
+    const workout = makeWorkout([
+      makeExercise(CARRY, [makeSet({ weight: 100, reps: 2, distance: 40, durationSeconds: 60 })]),
+      makeExercise(PLANK, [makeSet({ weight: 25, reps: 1, durationSeconds: 90 })]),
+    ]);
+    const summary = detectPersonalRecords([workout], {
+      defaultUnit: 'lb',
+      exerciseTrackingTypes: { [CARRY]: 'distance_duration', [PLANK]: 'duration' },
+    });
+    expect(summary.records.map((r) => [r.exerciseId, r.type])).toEqual([
+      [CARRY, 'heaviest_weight'],
+      [PLANK, 'heaviest_weight'],
+    ]);
+  });
+});
+
+describe('computeWorkoutStats unit handling', () => {
+  it('sums volume in one display unit and skips assistance as load', () => {
+    const workout = makeWorkout([
+      makeExercise('bench', [makeSet({ weight: 100, reps: 1 })], { unitOverride: 'kg' }),
+      makeExercise('row', [makeSet({ weight: 100, reps: 1 })]),
+      makeExercise('assisted', [makeSet({ weight: 50, reps: 10 })]),
+    ]);
+    const stats = computeWorkoutStats(workout, {
+      defaultUnit: 'lb',
+      displayUnit: 'kg',
+      exerciseTrackingTypes: { assisted: 'assisted_bodyweight' },
+    });
+    // 100 kg + 100 lb (45.359237 kg)
+    expect(stats.totalVolume).toBeCloseTo(145.359237, 5);
   });
 });
