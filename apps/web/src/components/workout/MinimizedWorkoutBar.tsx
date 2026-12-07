@@ -6,10 +6,12 @@ import {
 } from './ActiveWorkoutContext';
 
 export function MinimizedWorkoutBar() {
-  const { activeWorkout, isExpanded, openActiveWorkout } = useActiveWorkout();
+  const { activeWorkout, isExpanded, openActiveWorkout, restTimer, restCompleteNotice } =
+    useActiveWorkout();
   const elapsedSeconds = useElapsedSeconds(activeWorkout?.startedAt ?? null);
 
-  if (!activeWorkout || isExpanded) {
+  // Rest timer takes priority over the minimized workout bar when both apply (§4.4)
+  if (!activeWorkout || isExpanded || restTimer || restCompleteNotice) {
     return null;
   }
 

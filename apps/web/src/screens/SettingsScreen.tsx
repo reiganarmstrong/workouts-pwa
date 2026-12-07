@@ -11,6 +11,7 @@ import {
   type WeightUnit,
 } from '@workouts/shared';
 import {
+  Bell,
   Check,
   ChevronRight,
   Copy,
@@ -24,6 +25,7 @@ import {
   Plus,
   Scale,
   Shield,
+  Sun,
   SunMoon,
   Timer,
   Trash2,
@@ -42,10 +44,20 @@ import {
 } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Switch } from '@/components/ui/switch';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  getCurrentPushSubscription,
+  getPushEnvironmentStatus,
+  isPushEnabledLocally,
+  setPushEnabledLocally,
+} from '@/lib/push-notifications';
 import { useTheme, type ThemePreference } from '@/lib/theme';
+import { isWakeLockSupported, useWakeLockPreference } from '@/lib/use-wake-lock';
 import {
   formatWebAuthnError,
   isWebAuthnSupported,
@@ -112,6 +124,17 @@ export function SettingsScreen() {
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null);
   const webAuthnSupported = isWebAuthnSupported();
 
+  const [wakeLockDefault, setWakeLockDefault] = useWakeLockPreference();
+  const wakeLockSupported = isWakeLockSupported();
+
+  const pushEnv = getPushEnvironmentStatus();
+  const [vapidConfigured, setVapidConfigured] = useState<boolean | null>(null);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = useState<boolean>(() => isPushEnabledLocally());
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+  const [pushNotice, setPushNotice] = useState<string | null>(null);
+
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [exportingJson, setExportingJson] = useState(false);
@@ -151,6 +174,64 @@ export function SettingsScreen() {
     void loadPasskeys();
     void loadInvites();
   }, [loadPasskeys, loadInvites]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await api.getVapidPublicKey();
+        if (!cancelled) {
+          setVapidConfigured(res.configured);
+          setVapidPublicKey(res.publicKey);
+        }
+      } catch {
+        if (!cancelled) {
+          setVapidConfigured(false);
+          setVapidPublicKey(null);
+        }
+      }
+
+      if (pushEnv.supported) {
+        const existing = await getCurrentPushSubscription();
+        if (!cancelled) {
+          const active = Boolean(existing && Notification.permission === 'granted');
+          setPushEnabled(active);
+          setPushEnabledLocally(active);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pushEnv.supported]);
+
+  const handleTogglePush = async (next: boolean) => {
+    setPushBusy(true);
+    setPushError(null);
+    setPushNotice(null);
+    try {
+      if (next) {
+        if (!vapidConfigured || !vapidPublicKey) {
+          setPushError('Web Push is not configured on this server.');
+          return;
+        }
+        await enablePushNotifications(vapidPublicKey);
+        setPushEnabled(true);
+        setPushNotice('Lock-screen rest alerts enabled for this device.');
+      } else {
+        await disablePushNotifications();
+        setPushEnabled(false);
+        setPushNotice('Lock-screen rest alerts disabled for this device.');
+      }
+    } catch (err) {
+      setPushError(
+        err instanceof Error ? err.message : 'Unable to update notification settings.',
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const handleEnrollPasskey = async () => {
     setEnrollingPasskey(true);
@@ -538,6 +619,80 @@ export function SettingsScreen() {
           </div>
         </InsetRow>
       </InsetGroup>
+
+      <InsetGroupHeader>Rest Timer Notifications</InsetGroupHeader>
+      <InsetGroup>
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-teal">
+              <Bell className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+          trailing={
+            <Switch
+              ariaLabel="Lock-screen rest alerts"
+              checked={pushEnabled}
+              disabled={
+                pushBusy ||
+                !pushEnv.supported ||
+                vapidConfigured !== true ||
+                pushEnv.permission === 'denied'
+              }
+              onCheckedChange={(checked) => void handleTogglePush(checked)}
+            />
+          }
+        >
+          <div className="text-body text-label">Lock-screen rest alerts</div>
+          <div className="text-footnote text-label-secondary">
+            {vapidConfigured === false
+              ? 'Server push notifications are not configured (VAPID keys unset).'
+              : !pushEnv.supported
+                ? pushEnv.reason
+                : pushEnv.permission === 'denied'
+                  ? 'Notifications are blocked. Enable them in device Settings.'
+                  : pushEnabled
+                    ? 'Active on this device when online.'
+                    : 'Notify when your rest timer finishes while locked.'}
+          </div>
+        </InsetRow>
+
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-orange">
+              <Sun className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+          trailing={
+            <Switch
+              ariaLabel="Keep screen awake during workouts"
+              checked={wakeLockDefault}
+              disabled={!wakeLockSupported}
+              onCheckedChange={setWakeLockDefault}
+            />
+          }
+        >
+          <div className="text-body text-label">Keep screen awake</div>
+          <div className="text-footnote text-label-secondary">
+            {wakeLockSupported
+              ? 'Prevent screen auto-lock during active workouts.'
+              : 'Screen Wake Lock is not supported in this browser.'}
+          </div>
+        </InsetRow>
+      </InsetGroup>
+      <InsetGroupFooter>
+        Lock-screen rest alerts require adding Workouts to your Home Screen (iOS 16.4+) over HTTPS.
+        Foreground chime alerts always work offline.
+      </InsetGroupFooter>
+      {pushNotice ? (
+        <p role="status" className="px-8 pt-2 text-footnote text-ios-green">
+          {pushNotice}
+        </p>
+      ) : null}
+      {pushError ? (
+        <p role="alert" className="px-8 pt-2 text-footnote text-ios-red">
+          {pushError}
+        </p>
+      ) : null}
 
       <InsetGroupHeader>Passkeys</InsetGroupHeader>
       <InsetGroup>

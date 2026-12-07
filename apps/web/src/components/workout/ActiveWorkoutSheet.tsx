@@ -23,6 +23,7 @@ import {
   Link2,
   MoreHorizontal,
   Plus,
+  Sun,
   Timer,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -34,6 +35,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { workoutsDb } from '@/db/workouts-db';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { unlockAudioContext } from '@/lib/web-audio';
 import { useUserPreferences } from '@/sync/preferences-repo';
 import {
   cleanupOrphanWorkoutSupersets,
@@ -50,6 +52,14 @@ import {
   useElapsedSeconds,
 } from './ActiveWorkoutContext';
 import { PlateCalculatorSheet } from './PlateCalculatorSheet';
+import { RestTimerBar } from './RestTimerBar';
+
+const MANUAL_TIMER_PRESETS: Array<{ label: string; seconds: number }> = [
+  { label: '1:00 (60s)', seconds: 60 },
+  { label: '1:30 (90s)', seconds: 90 },
+  { label: '2:00 (120s)', seconds: 120 },
+  { label: '3:00 (180s)', seconds: 180 },
+];
 
 const REST_TIMER_OPTIONS: Array<{ label: string; seconds: number | null }> = [
   { label: 'Off', seconds: null },
@@ -175,10 +185,21 @@ function groupExercisesForDisplay(items: WorkoutExercise[]): ExerciseDisplayGrou
 export function ActiveWorkoutSheet() {
   const { user } = useAuth();
   const { preferences } = useUserPreferences();
-  const { activeWorkout, isExpanded, minimizeActiveWorkout, extensions } = useActiveWorkout();
+  const {
+    activeWorkout,
+    isExpanded,
+    minimizeActiveWorkout,
+    extensions,
+    startRestTimer,
+    skipRestTimer,
+    wakeLockSupported,
+    wakeLockEnabled,
+    toggleWakeLock,
+  } = useActiveWorkout();
   const elapsedSeconds = useElapsedSeconds(activeWorkout?.startedAt ?? null);
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [manualTimerOpen, setManualTimerOpen] = useState(false);
   const [plateCalcTarget, setPlateCalcTarget] = useState<{
     weight: number | null;
     unit: WeightUnit;
@@ -488,19 +509,30 @@ export function ActiveWorkoutSheet() {
 
     handleUpdateSet(item.id, set.id, patch);
 
-    if (nextCompleted && extensions.onSetCompleted) {
+    if (nextCompleted) {
+      unlockAudioContext();
       const nextEx = activeWorkout.exercises[itemIndex + 1];
       const isLastInSuperset =
         item.supersetGroupId === null ||
         !nextEx ||
         nextEx.supersetGroupId !== item.supersetGroupId;
+      const exercise = exerciseById.get(item.exerciseId);
 
-      extensions.onSetCompleted({
-        exercise: exerciseById.get(item.exerciseId),
-        workoutExercise: item,
-        set: { ...set, ...patch },
-        isLastInSuperset,
-      });
+      if (isLastInSuperset && item.restTimerSeconds !== null && item.restTimerSeconds > 0) {
+        void startRestTimer(item.restTimerSeconds, {
+          exerciseId: item.exerciseId,
+          exerciseName: exercise?.name ?? null,
+        });
+      }
+
+      if (extensions.onSetCompleted) {
+        extensions.onSetCompleted({
+          exercise,
+          workoutExercise: item,
+          set: { ...set, ...patch },
+          isLastInSuperset,
+        });
+      }
     }
   };
 
@@ -508,6 +540,7 @@ export function ActiveWorkoutSheet() {
     if (submitting) return;
     setSubmitting(true);
     try {
+      await skipRestTimer();
       await finishActiveWorkout(user.id, {
         updateSourceRoutine: Boolean(sourceRoutine && routineChanged && updateRoutineChecked),
       });
@@ -521,6 +554,7 @@ export function ActiveWorkoutSheet() {
     if (submitting) return;
     setSubmitting(true);
     try {
+      await skipRestTimer();
       await discardActiveWorkout();
       setDiscardConfirmOpen(false);
     } finally {
@@ -1058,7 +1092,7 @@ export function ActiveWorkoutSheet() {
         }}
       >
         <div className="grid h-[44px] grid-cols-[1fr_auto_1fr] items-center">
-          <div className="flex items-center justify-start">
+          <div className="flex items-center justify-start gap-0.5">
             <button
               type="button"
               onClick={minimizeActiveWorkout}
@@ -1066,6 +1100,18 @@ export function ActiveWorkoutSheet() {
               className="flex h-[44px] w-[44px] items-center justify-center text-tint active:opacity-60 cursor-pointer"
             >
               <ChevronDown className="h-6 w-6" strokeWidth={2.2} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioContext();
+                setManualTimerOpen(true);
+              }}
+              aria-label="Start rest timer"
+              data-testid="manual-rest-timer-button"
+              className="flex h-[44px] w-[44px] items-center justify-center text-tint active:opacity-60 cursor-pointer"
+            >
+              <Timer className="h-5 w-5" strokeWidth={2.1} />
             </button>
             <button
               type="button"
@@ -1081,6 +1127,21 @@ export function ActiveWorkoutSheet() {
             >
               <Disc3 className="h-5 w-5" />
             </button>
+            {wakeLockSupported ? (
+              <button
+                type="button"
+                onClick={toggleWakeLock}
+                aria-pressed={wakeLockEnabled}
+                aria-label={wakeLockEnabled ? 'Keep screen awake: on' : 'Keep screen awake: off'}
+                data-testid="wake-lock-toggle-button"
+                className={cn(
+                  'flex h-[44px] w-[44px] items-center justify-center active:opacity-60 cursor-pointer',
+                  wakeLockEnabled ? 'text-ios-orange' : 'text-label-tertiary',
+                )}
+              >
+                <Sun className="h-5 w-5" strokeWidth={2.1} />
+              </button>
+            ) : null}
           </div>
 
           <div className="min-w-0 text-center">
@@ -1208,8 +1269,22 @@ export function ActiveWorkoutSheet() {
         </div>
       </div>
 
-      {/* Extension Slot for Ticket 07 Rest Timer Bar */}
+      {/* Persistent Rest Timer Bar + Optional Extension Slot */}
+      <RestTimerBar placement="sheet" />
       {extensions.restTimerSlot}
+
+      {/* Manual Standalone Rest Timer Preset Sheet */}
+      <ActionSheet
+        open={manualTimerOpen}
+        onClose={() => setManualTimerOpen(false)}
+        title="Start rest timer"
+        options={MANUAL_TIMER_PRESETS.map((preset) => ({
+          label: preset.label,
+          onSelect: () => {
+            void startRestTimer(preset.seconds, { exerciseName: 'Manual timer' });
+          },
+        }))}
+      />
 
       {/* Exercise Picker */}
       <ExercisePickerSheet

@@ -62,6 +62,7 @@ export type WorkoutsListResponse = z.infer<typeof workoutsListResponseSchema>;
  * Extensible rest timer slot persisted on ActiveWorkoutDraft for Ticket 07.
  */
 export const activeWorkoutRestTimerSchema = z.object({
+  timerId: z.string().min(1).max(128).optional(),
   endsAt: z.string().datetime(),
   totalSeconds: z.number().int().positive(),
   exerciseId: z.string().uuid().nullable().default(null),

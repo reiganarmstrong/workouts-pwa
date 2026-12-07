@@ -7,6 +7,7 @@ import {
 } from '@/components/workout/ActiveWorkoutContext';
 import { ActiveWorkoutSheet } from '@/components/workout/ActiveWorkoutSheet';
 import { MinimizedWorkoutBar } from '@/components/workout/MinimizedWorkoutBar';
+import { RestTimerBar } from '@/components/workout/RestTimerBar';
 import { cn } from '@/lib/cn';
 
 interface TabItem {
@@ -24,21 +25,24 @@ const TABS: TabItem[] = [
 
 function AppShellInner({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { activeWorkout, isExpanded } = useActiveWorkout();
+  const { activeWorkout, isExpanded, restTimer, restCompleteNotice } = useActiveWorkout();
+  const hasRestTimerAccessory = Boolean(!isExpanded && (restTimer || restCompleteNotice));
   const hasMinimizedBar = Boolean(activeWorkout && !isExpanded);
+  const accessoryHeight = hasRestTimerAccessory ? '72px' : hasMinimizedBar ? '64px' : '0px';
 
   return (
     <div
       className="relative flex h-[100dvh] w-full flex-col bg-grouped text-label"
       style={
         {
-          '--accessory-h': hasMinimizedBar ? '64px' : '0px',
+          '--accessory-h': accessoryHeight,
         } as CSSProperties
       }
     >
       <div className="flex-1 overflow-hidden">{children}</div>
 
       <MinimizedWorkoutBar />
+      {!isExpanded ? <RestTimerBar placement="tab" /> : null}
       <ActiveWorkoutSheet />
 
       <nav

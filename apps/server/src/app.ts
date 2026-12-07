@@ -16,7 +16,10 @@ import {
   passkeyLoginOptionsRequestSchema,
   passkeyLoginVerifyRequestSchema,
   passkeyRegisterVerifyRequestSchema,
+  pushSubscriptionDeleteSchema,
+  pushSubscriptionInputSchema,
   registerRequestSchema,
+  scheduleTimerPushRequestSchema,
   strongImportRequestSchema,
   syncPushRequestSchema,
 } from '@workouts/shared';
@@ -44,8 +47,16 @@ import {
   setSessionCookie,
 } from './auth/session.js';
 import type { Database } from './db/client.js';
-import { invites, passkeys, users, webauthnChallenges } from './db/schema.js';
+import {
+  invites,
+  passkeys,
+  pushSubscriptions,
+  scheduledTimerPushes,
+  users,
+  webauthnChallenges,
+} from './db/schema.js';
 import { jsonError } from './http/errors.js';
+import type { VapidConfig } from './push/config.js';
 import {
   confirmStrongCsvImport,
   exportUserAccountJson,
@@ -67,6 +78,7 @@ export interface AppConfig {
   bootstrapSecret?: string;
   staticDir?: string;
   webauthn?: Partial<WebAuthnConfig>;
+  vapid?: VapidConfig | null;
   now?: () => Date;
 }
 
@@ -849,6 +861,227 @@ export function createApp(config: AppConfig): Hono {
 
     const workoutList = await listActiveWorkouts(config.db, user.id);
     return c.json({ workouts: workoutList }, 200);
+  });
+
+  app.get('/api/push/vapid-public-key', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const publicKey = config.vapid?.publicKey ?? null;
+    return c.json({
+      configured: Boolean(publicKey),
+      publicKey,
+    });
+  });
+
+  app.get('/api/push/subscriptions', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const rows = await config.db
+      .select()
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.userId, user.id))
+      .orderBy(desc(pushSubscriptions.createdAt));
+
+    return c.json({
+      subscriptions: rows.map((row) => ({
+        id: row.id,
+        endpoint: row.endpoint,
+        userAgent: row.userAgent,
+        createdAt: row.createdAt.toISOString(),
+      })),
+    });
+  });
+
+  app.post('/api/push/subscriptions', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = pushSubscriptionInputSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        c,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid push subscription payload',
+        parsed.error.flatten(),
+      );
+    }
+
+    const userAgent =
+      parsed.data.userAgent ?? c.req.header('user-agent')?.slice(0, 512) ?? null;
+
+    const [saved] = await config.db
+      .insert(pushSubscriptions)
+      .values({
+        userId: user.id,
+        endpoint: parsed.data.endpoint,
+        p256dh: parsed.data.keys.p256dh,
+        auth: parsed.data.keys.auth,
+        userAgent,
+        createdAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [pushSubscriptions.userId, pushSubscriptions.endpoint],
+        set: {
+          p256dh: parsed.data.keys.p256dh,
+          auth: parsed.data.keys.auth,
+          userAgent,
+        },
+      })
+      .returning();
+
+    if (!saved) {
+      return jsonError(c, 500, 'INTERNAL_ERROR', 'Failed to save push subscription');
+    }
+
+    return c.json(
+      {
+        subscription: {
+          id: saved.id,
+          endpoint: saved.endpoint,
+          userAgent: saved.userAgent,
+          createdAt: saved.createdAt.toISOString(),
+        },
+      },
+      201,
+    );
+  });
+
+  app.delete('/api/push/subscriptions', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const queryEndpoint = c.req.query('endpoint');
+    const rawBody = queryEndpoint
+      ? { endpoint: queryEndpoint }
+      : await c.req.json().catch(() => null);
+    const parsed = pushSubscriptionDeleteSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        c,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid push subscription delete payload',
+        parsed.error.flatten(),
+      );
+    }
+
+    await config.db
+      .delete(pushSubscriptions)
+      .where(
+        and(
+          eq(pushSubscriptions.userId, user.id),
+          eq(pushSubscriptions.endpoint, parsed.data.endpoint),
+        ),
+      );
+
+    return c.json({ ok: true }, 200);
+  });
+
+  app.post('/api/timers/schedule', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = scheduleTimerPushRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        c,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid timer schedule payload',
+        parsed.error.flatten(),
+      );
+    }
+
+    const endsAt = new Date(parsed.data.endsAt);
+    const label = parsed.data.label ?? null;
+
+    const [saved] = await config.db
+      .insert(scheduledTimerPushes)
+      .values({
+        userId: user.id,
+        timerId: parsed.data.timerId,
+        endsAt,
+        label,
+        status: 'pending',
+        createdAt: now,
+        sentAt: null,
+      })
+      .onConflictDoUpdate({
+        target: [scheduledTimerPushes.userId, scheduledTimerPushes.timerId],
+        set: {
+          endsAt,
+          label,
+          status: 'pending',
+          sentAt: null,
+        },
+      })
+      .returning();
+
+    if (!saved) {
+      return jsonError(c, 500, 'INTERNAL_ERROR', 'Failed to schedule timer push');
+    }
+
+    return c.json(
+      {
+        timer: {
+          id: saved.id,
+          timerId: saved.timerId,
+          endsAt: saved.endsAt.toISOString(),
+          label: saved.label,
+          status: saved.status,
+          createdAt: saved.createdAt.toISOString(),
+          sentAt: saved.sentAt ? saved.sentAt.toISOString() : null,
+        },
+      },
+      200,
+    );
+  });
+
+  app.delete('/api/timers/:timerId', async (c) => {
+    const now = getNow();
+    const user = await resolveSessionUser(c, config.db, now);
+    if (!user) {
+      return jsonError(c, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const timerId = c.req.param('timerId').trim();
+    if (!timerId || timerId.length > 128) {
+      return jsonError(c, 400, 'VALIDATION_ERROR', 'Invalid timerId');
+    }
+
+    const updated = await config.db
+      .update(scheduledTimerPushes)
+      .set({ status: 'cancelled' })
+      .where(
+        and(
+          eq(scheduledTimerPushes.userId, user.id),
+          eq(scheduledTimerPushes.timerId, timerId),
+          eq(scheduledTimerPushes.status, 'pending'),
+        ),
+      )
+      .returning({ id: scheduledTimerPushes.id });
+
+    return c.json({ ok: true, cancelled: updated.length > 0 }, 200);
   });
 
   app.post('/api/import/strong-csv/preview', async (c) => {

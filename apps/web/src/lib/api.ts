@@ -2,6 +2,7 @@ import type {
   AuthStatusResponse,
   AuthUserResponse,
   BootstrapRequest,
+  CancelTimerPushResponse,
   CreateInviteRequest,
   ExercisesListResponse,
   InviteListResponse,
@@ -15,12 +16,19 @@ import type {
   PasskeyRegisterOptionsResponse,
   PasskeyRegisterVerifyRequest,
   PasskeyResponse,
+  PushSubscriptionDeleteRequest,
+  PushSubscriptionInput,
+  PushSubscriptionResponse,
+  PushSubscriptionsListResponse,
   RegisterRequest,
   RoutinesListResponse,
+  ScheduleTimerPushRequest,
+  ScheduleTimerPushResponse,
   StrongImportConfirmResponse,
   StrongImportPreviewResponse,
   SyncPullResponse,
   SyncPushRequest,
+  VapidPublicKeyResponse,
   WorkoutsListResponse,
 } from '@workouts/shared';
 
@@ -206,6 +214,41 @@ export const api = {
 
   getWorkouts(): Promise<WorkoutsListResponse> {
     return requestJson<WorkoutsListResponse>('/api/workouts');
+  },
+
+  getVapidPublicKey(): Promise<VapidPublicKeyResponse> {
+    return requestJson<VapidPublicKeyResponse>('/api/push/vapid-public-key');
+  },
+
+  getPushSubscriptions(): Promise<PushSubscriptionsListResponse> {
+    return requestJson<PushSubscriptionsListResponse>('/api/push/subscriptions');
+  },
+
+  savePushSubscription(payload: PushSubscriptionInput): Promise<PushSubscriptionResponse> {
+    return requestJson<PushSubscriptionResponse>('/api/push/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deletePushSubscription(payload: PushSubscriptionDeleteRequest): Promise<{ ok: true }> {
+    return requestJson<{ ok: true }>('/api/push/subscriptions', {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  scheduleTimerPush(payload: ScheduleTimerPushRequest): Promise<ScheduleTimerPushResponse> {
+    return requestJson<ScheduleTimerPushResponse>('/api/timers/schedule', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  cancelTimerPush(timerId: string): Promise<CancelTimerPushResponse> {
+    return requestJson<CancelTimerPushResponse>(`/api/timers/${encodeURIComponent(timerId)}`, {
+      method: 'DELETE',
+    });
   },
 
   previewStrongCsvImport(csvText: string): Promise<StrongImportPreviewResponse> {
