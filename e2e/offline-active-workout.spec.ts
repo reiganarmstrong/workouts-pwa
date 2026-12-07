@@ -192,9 +192,14 @@ test.describe('Offline-First Active Workout Logging, Supersets & Crash-Proof Per
     await plankSet1.getByLabel('Complete set 1').click();
     await expect(plankSet1).toHaveAttribute('data-completed', 'true');
 
-    // Minimize workout and verify minimized persistent banner
+    // Minimize workout: auto-started rest timer takes priority above tab bar (§4.4);
+    // skipping it reveals the minimized workout bar
     await sheet.getByRole('button', { name: 'Minimize workout' }).click();
     await expect(sheet).not.toBeVisible();
+    const restBar = page.getByTestId('rest-timer-bar');
+    await expect(restBar).toBeVisible();
+    await restBar.getByRole('button', { name: 'Skip rest timer' }).click();
+    await expect(restBar).not.toBeVisible();
     const miniBar = page.getByTestId('minimized-workout-bar');
     await expect(miniBar).toBeVisible();
     await expect(miniBar).toContainText('Offline Push Session');
