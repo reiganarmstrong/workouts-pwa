@@ -3,6 +3,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
 } from '@simplewebauthn/browser';
 import {
+  convertWeight,
   normalizePlateInventory,
   STANDARD_PLATES_KG,
   STANDARD_PLATES_LB,
@@ -378,26 +379,39 @@ export function SettingsScreen() {
     }
   };
 
-  const handleBarWeightCommit = (unit: WeightUnit, raw: string) => {
+  // There is one bar: its lb and kg weights are the same bar in two units, so
+  // editing either one fills in the other.
+  const parseBarWeight = (unit: WeightUnit, raw: string) => {
     const parsed = Number(raw.trim());
-    const max = unit === 'kg' ? 100 : 200;
-    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= max) {
-      const rounded = Math.round(parsed * 100) / 100;
-      if (unit === 'lb') {
-        setBarLbInput(formatWeight(rounded, PLATE_WEIGHT_FORMAT));
-        if (rounded !== workoutPrefs.barWeightLb) {
-          void updatePreferences({ barWeightLb: rounded });
-        }
-      } else {
-        setBarKgInput(formatWeight(rounded, PLATE_WEIGHT_FORMAT));
-        if (rounded !== workoutPrefs.barWeightKg) {
-          void updatePreferences({ barWeightKg: rounded });
-        }
-      }
-    } else if (unit === 'lb') {
+    if (raw.trim() === '' || !Number.isFinite(parsed) || parsed < 0) return null;
+    const lb = Math.round((unit === 'lb' ? parsed : convertWeight(parsed, 'kg', 'lb')) * 100) / 100;
+    const kg = Math.round((unit === 'kg' ? parsed : convertWeight(parsed, 'lb', 'kg')) * 100) / 100;
+    // Both stored values must stay in range (lb ≤ 200, kg ≤ 100).
+    if (lb > 200 || kg > 100) return null;
+    return { lb, kg };
+  };
+
+  const handleBarWeightChange = (unit: WeightUnit, raw: string) => {
+    if (unit === 'lb') setBarLbInput(raw);
+    else setBarKgInput(raw);
+    const weights = parseBarWeight(unit, raw);
+    if (!weights) return;
+    if (unit === 'lb') setBarKgInput(formatWeight(weights.kg, PLATE_WEIGHT_FORMAT));
+    else setBarLbInput(formatWeight(weights.lb, PLATE_WEIGHT_FORMAT));
+  };
+
+  const handleBarWeightCommit = (unit: WeightUnit, raw: string) => {
+    const weights = parseBarWeight(unit, raw);
+    if (!weights) {
+      // Invalid: put both fields back to the saved bar.
       setBarLbInput(formatWeight(workoutPrefs.barWeightLb, PLATE_WEIGHT_FORMAT));
-    } else {
       setBarKgInput(formatWeight(workoutPrefs.barWeightKg, PLATE_WEIGHT_FORMAT));
+      return;
+    }
+    setBarLbInput(formatWeight(weights.lb, PLATE_WEIGHT_FORMAT));
+    setBarKgInput(formatWeight(weights.kg, PLATE_WEIGHT_FORMAT));
+    if (weights.lb !== workoutPrefs.barWeightLb || weights.kg !== workoutPrefs.barWeightKg) {
+      void updatePreferences({ barWeightLb: weights.lb, barWeightKg: weights.kg });
     }
   };
 
@@ -519,7 +533,7 @@ export function SettingsScreen() {
                   inputMode="decimal"
                   aria-label="Default lb bar weight"
                   value={barLbInput}
-                  onChange={(e) => setBarLbInput(e.target.value)}
+                  onChange={(e) => handleBarWeightChange('lb', e.target.value)}
                   onBlur={() => handleBarWeightCommit('lb', barLbInput)}
                   className="w-16 bg-transparent text-right text-body font-semibold text-label tabular-nums focus:outline-none"
                 />
@@ -531,7 +545,7 @@ export function SettingsScreen() {
                   inputMode="decimal"
                   aria-label="Default kg bar weight"
                   value={barKgInput}
-                  onChange={(e) => setBarKgInput(e.target.value)}
+                  onChange={(e) => handleBarWeightChange('kg', e.target.value)}
                   onBlur={() => handleBarWeightCommit('kg', barKgInput)}
                   className="w-16 bg-transparent text-right text-body font-semibold text-label tabular-nums focus:outline-none"
                 />
