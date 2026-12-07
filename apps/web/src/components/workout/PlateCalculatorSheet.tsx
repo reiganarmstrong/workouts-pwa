@@ -201,6 +201,7 @@ export function PlateCalculatorSheet({
 
   return (
     <Sheet
+      detent="medium"
       open={open}
       onClose={onClose}
       title={exerciseName ? `Plates · ${exerciseName}` : 'Plate calculator'}
@@ -242,7 +243,7 @@ export function PlateCalculatorSheet({
               }}
               onBlur={() => setRawTarget(formatWeight(targetWeight, PLATE_WEIGHT_FORMAT))}
               style={{ fontFamily: 'var(--font-rounded)' }}
-              className="w-[144px] bg-transparent text-right text-[44px] leading-[52px] font-bold text-label tabular-nums focus:text-tint focus:outline-none"
+              className="w-[156px] bg-transparent text-right text-[48px] leading-[56px] font-bold text-label tabular-nums focus:text-tint focus:outline-none"
             />
             <span className="min-w-[28px] text-title2 font-semibold text-label-secondary">
               {unit}

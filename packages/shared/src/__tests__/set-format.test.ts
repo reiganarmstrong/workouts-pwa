@@ -86,10 +86,13 @@ describe('formatWeight', () => {
 });
 
 describe('formatDuration', () => {
-  it('formats a clock without wrapping into hours', () => {
+  it('formats a clock as m:ss under an hour and h:mm:ss from an hour (§3.3)', () => {
     expect(formatDuration(0, 'clock')).toBe('0:00');
     expect(formatDuration(89.6, 'clock')).toBe('1:30');
-    expect(formatDuration(4500, 'clock')).toBe('75:00');
+    expect(formatDuration(3599, 'clock')).toBe('59:59');
+    expect(formatDuration(3600, 'clock')).toBe('1:00:00');
+    expect(formatDuration(3727, 'clock')).toBe('1:02:07');
+    expect(formatDuration(4500, 'clock')).toBe('1:15:00');
     expect(formatDuration(-5, 'clock')).toBe('0:00');
   });
 
@@ -124,6 +127,8 @@ describe('input parsers', () => {
     expect(parseDurationInput('45.4')).toBe(45);
     expect(parseDurationInput('')).toBeNull();
     expect(parseDurationInput('1:2:3')).toBeNull();
+    expect(parseDurationInput('1:02:07')).toBe(3727);
+    expect(parseDurationInput('1:75:00')).toBeNull();
     expect(parseDurationInput('-1:00')).toBeNull();
     expect(parseDurationInput('a:30')).toBeNull();
   });

@@ -519,7 +519,7 @@ export function WorkoutScreen() {
         title="Workout in progress"
         message={
           activeWorkout
-            ? `You already have "${activeWorkout.name || 'Active Workout'}" running.`
+            ? `You already have "${activeWorkout.name || 'Active workout'}" running.`
             : undefined
         }
         options={

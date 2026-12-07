@@ -20,7 +20,7 @@ Single container running Node 22 serving both the Hono REST/sync API and the com
 - `apps/web` — React 19 + Vite + TanStack Router + Tailwind CSS + Dexie + Recharts + `vite-plugin-pwa`
 - `apps/server` — Hono + Drizzle ORM + PostgreSQL + `@simplewebauthn/server` + `web-push` (runs Drizzle migrations and built-in exercise seeding automatically on startup)
 
-## Local Development
+## Local development
 
 ### Prerequisites
 
@@ -57,7 +57,7 @@ Single container running Node 22 serving both the Hono REST/sync API and the com
    - Web client: `http://localhost:5173`
    - API server: `http://localhost:3000` (migrations and built-in exercises run automatically on startup)
 
-### Common Commands
+### Common commands
 
 ```bash
 pnpm typecheck   # Type-check all workspace packages
@@ -65,7 +65,7 @@ pnpm build       # Build shared, web PWA, and server
 pnpm test        # Run unit and PostgreSQL integration tests
 ```
 
-## Generating Web Push VAPID Keys
+## Generating Web Push VAPID keys
 
 Server-scheduled lock-screen rest timer notifications use standard Web Push (VAPID). Generate a keypair once and store it in your environment or Kubernetes Secret:
 
@@ -90,7 +90,7 @@ docker run --rm -p 3000:3000 \
 
 Prebuilt images are published to GitHub Container Registry (`ghcr.io/<owner>/<repo>`) on pushes to `main` and `v*` tags.
 
-## Kubernetes Deployment (Kustomize)
+## Kubernetes deployment (Kustomize)
 
 Manifests live under `deploy/kustomize/`:
 
@@ -98,7 +98,7 @@ Manifests live under `deploy/kustomize/`:
 - `deploy/kustomize/overlays/with-postgres/` — Adds a PostgreSQL 16 `StatefulSet`, `Service`, and 10Gi `PersistentVolumeClaim`, and wires `DATABASE_URL` automatically.
 - `deploy/kustomize/overlays/tailscale/` — Adds a Tailscale Kubernetes Operator `Ingress` (`ingressClassName: tailscale`, `tls.hosts: [workouts]`) for private `https://workouts.<your-tailnet>.ts.net` HTTPS.
 
-### 1. Create Secrets
+### 1. Create secrets
 
 Never commit real secrets. Create `workouts-secret` in your namespace (see `deploy/kustomize/base/secret.example.yaml`):
 
@@ -146,17 +146,17 @@ kubectl apply -k deploy/kustomize/overlays/with-postgres
    kubectl apply -k deploy/kustomize/overlays/tailscale
    ```
 
-## iPhone Setup (Home Screen, Face ID Passkeys & Web Push)
+## iPhone setup (Home Screen, Face ID passkeys and Web Push)
 
 iOS Safari requires HTTPS for both WebAuthn Passkeys and Home Screen Web Push notifications, which Tailscale's automatic `*.ts.net` TLS certificates satisfy without exposing your server to the public internet.
 
 1. **Connect to Tailscale** on your iPhone and open `https://workouts.<your-tailnet>.ts.net` in **Safari**.
 2. **Add to Home Screen**: Tap the Safari **Share** button → **Add to Home Screen** → **Add**.
 3. **Launch from the Home Screen icon** (required by iOS 16.4+ for Web Push notifications and full-screen standalone mode).
-4. **Bootstrap your Admin account**: On first launch, create the initial Admin account (enter `BOOTSTRAP_SECRET` if configured).
-5. **Enable Face ID / Touch ID Passkeys**: Go to **Settings → Passkeys → Add Passkey** to enroll your iPhone so future sign-ins use Face ID.
-6. **Enable Lock-Screen Rest Timer Push**: Go to **Settings → Rest Timer Notifications → Enable Notifications** and accept the iOS notification prompt.
-7. **Invite family members**: Go to **Settings → Invites → Create Invite Link** to generate a single-use, expiring registration link.
+4. **Bootstrap your admin account**: On first launch, create the initial admin account (enter `BOOTSTRAP_SECRET` if configured).
+5. **Enable Face ID / Touch ID passkeys**: Go to **Settings → Passkeys → Add passkey** to enroll your iPhone so future sign-ins use Face ID.
+6. **Enable lock-screen rest timer push**: Go to **Settings → Rest timer notifications**, turn on **Lock-screen rest alerts**, and accept the iOS notification prompt.
+7. **Invite family members**: Go to **Settings → Family invites → Create invite link** to generate a single-use, expiring registration link.
 
 ## License
 

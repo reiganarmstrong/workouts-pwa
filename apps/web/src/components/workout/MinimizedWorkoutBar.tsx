@@ -37,7 +37,7 @@ export function MinimizedWorkoutBar() {
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-headline text-label">
-            {activeWorkout.name || 'Active Workout'}
+            {activeWorkout.name || 'Active workout'}
           </span>
           <span className="block text-footnote text-label-secondary tabular-nums">
             {formatElapsedClock(elapsedSeconds)}

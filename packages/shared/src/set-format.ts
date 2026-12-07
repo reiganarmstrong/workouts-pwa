@@ -1,4 +1,5 @@
 import type { ExerciseTrackingType, WeightUnit } from './exercise.js';
+import { formatTimer } from './timer.js';
 import type { WorkoutSet } from './workout.js';
 
 /**
@@ -36,16 +37,14 @@ export function formatWeight(value: number, options: FormatWeightOptions = {}): 
 }
 
 /**
- * `clock`: "m:ss" (minutes are not wrapped into hours, e.g. "75:00").
+ * `clock`: "m:ss" under an hour, "h:mm:ss" from an hour ("1:15:00"), per design §3.3.
  * `summary`: "1h 5m", "1h", "12m", "45s", or "0m" for zero.
  * Negative input is clamped to zero; fractional seconds are rounded.
  */
 export function formatDuration(seconds: number, style: 'clock' | 'summary'): string {
   const safe = Math.max(0, Math.round(seconds));
   if (style === 'clock') {
-    const mins = Math.floor(safe / 60);
-    const secs = safe % 60;
-    return `${mins}:${String(secs).padStart(2, '0')}`;
+    return formatTimer(safe);
   }
   const totalMinutes = Math.floor(safe / 60);
   const hours = Math.floor(totalMinutes / 60);
@@ -127,13 +126,18 @@ export function parseIntInput(raw: string): number | null {
 }
 
 /**
- * Parse a duration field into whole seconds. Accepts "m:ss" (any non-negative
- * minutes/seconds, e.g. "1:30" → 90, "0:75" → 75) or plain seconds ("90").
+ * Parse a duration field into whole seconds. Accepts "h:mm:ss" ("1:02:07" → 3727), "m:ss"
+ * (any non-negative minutes/seconds, e.g. "1:30" → 90, "0:75" → 75) or plain seconds ("90").
  * Blank, negative, or malformed input (e.g. "1:2:3") → null.
  */
 export function parseDurationInput(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  // "h:mm:ss", as the clock style prints durations of an hour or more
+  const hms = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(trimmed);
+  if (hms) {
+    return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
+  }
   if (trimmed.includes(':')) {
     const parts = trimmed.split(':');
     if (parts.length !== 2) return null;

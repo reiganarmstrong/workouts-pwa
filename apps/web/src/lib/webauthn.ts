@@ -13,14 +13,14 @@ export function isWebAuthnSupported(): boolean {
 }
 
 export function suggestPasskeyLabel(): string {
-  if (typeof navigator === 'undefined') return 'My Passkey';
+  if (typeof navigator === 'undefined') return 'My passkey';
   const ua = navigator.userAgent;
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';
   if (/Macintosh/i.test(ua)) return 'Mac';
   if (/Android/i.test(ua)) return 'Android';
   if (/Windows/i.test(ua)) return 'Windows PC';
-  return 'My Passkey';
+  return 'My passkey';
 }
 
 export function formatWebAuthnError(err: unknown, flow: 'register' | 'login'): string {

@@ -619,7 +619,7 @@ export function SettingsScreen() {
         </InsetRow>
       </InsetGroup>
 
-      <InsetGroupHeader>Rest Timer Notifications</InsetGroupHeader>
+      <InsetGroupHeader>Rest timer notifications</InsetGroupHeader>
       <InsetGroup>
         <InsetRow
           leading={
