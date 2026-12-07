@@ -20,6 +20,7 @@ import {
   Download,
   Dumbbell,
   FileJson,
+  Gauge,
   KeyRound,
   Link2,
   LogOut,
@@ -57,6 +58,12 @@ import {
   isPushEnabledLocally,
   setPushEnabledLocally,
 } from '@/lib/push-notifications';
+import {
+  ANIMATION_SPEEDS,
+  getAnimationSpeed,
+  setAnimationSpeed,
+  type AnimationSpeed,
+} from '@/lib/motion';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { isWakeLockSupported, useWakeLockPreference } from '@/lib/use-wake-lock';
 import {
@@ -86,6 +93,7 @@ const PLATE_WEIGHT_FORMAT = { style: 'plain', decimals: 2 } as const;
 export function SettingsScreen() {
   const { user, logout } = useAuth();
   const { preference, setPreference } = useTheme();
+  const [animationSpeed, setAnimationSpeedState] = useState<AnimationSpeed>(getAnimationSpeed);
   const { preferences: workoutPrefs, updatePreferences } = useUserPreferences();
 
   const [barLbInput, setBarLbInput] = useState<string>(() =>
@@ -617,7 +625,35 @@ export function SettingsScreen() {
             />
           </div>
         </InsetRow>
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-teal">
+              <Gauge className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+        >
+          <div className="flex flex-col gap-2 py-0.5">
+            <span className="text-body text-label">Animation speed</span>
+            <SegmentedControl<string>
+              ariaLabel="Animation speed"
+              value={String(animationSpeed)}
+              onChange={(next) => {
+                const speed = ANIMATION_SPEEDS.find((option) => String(option) === next) ?? 1;
+                setAnimationSpeed(speed);
+                setAnimationSpeedState(speed);
+              }}
+              options={ANIMATION_SPEEDS.map((speed) => ({
+                value: String(speed),
+                label: speed === 0 ? 'Off' : `${speed}×`,
+              }))}
+            />
+          </div>
+        </InsetRow>
       </InsetGroup>
+      <InsetGroupFooter>
+        Speeds up or slows down sheets, alerts and other transitions on this device. Off
+        makes them instant.
+      </InsetGroupFooter>
 
       <InsetGroupHeader>Rest timer notifications</InsetGroupHeader>
       <InsetGroup>

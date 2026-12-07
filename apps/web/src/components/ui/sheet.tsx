@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { cn } from '@/lib/cn';
-import { DISMISS_EASE, DISMISS_MS, SPRING_EASE, usePresence } from '@/lib/motion';
+import { DISMISS_EASE, DISMISS_MS, SPRING_EASE, motionMs, usePresence } from '@/lib/motion';
 
 /**
  * Sheet heights per design system §4.6:
@@ -94,9 +94,9 @@ export function Sheet({
     if (!sheet || !scrim) return;
     if (closing) {
       drag.current = null;
-      sheet.style.transition = `transform ${DISMISS_MS}ms ${DISMISS_EASE}`;
+      sheet.style.transition = `transform ${motionMs(DISMISS_MS)}ms ${DISMISS_EASE}`;
       sheet.style.transform = 'translateY(100%)';
-      scrim.style.transition = `opacity ${DISMISS_MS}ms ${DISMISS_EASE}`;
+      scrim.style.transition = `opacity ${motionMs(DISMISS_MS)}ms ${DISMISS_EASE}`;
       scrim.style.opacity = '0';
     } else {
       // Opened (or reopened mid-dismiss): let the present animation run from scratch.
@@ -186,11 +186,12 @@ export function Sheet({
     const sheet = sheetRef.current;
     const scrim = scrimRef.current;
     if (sheet) {
-      sheet.style.transition = `transform ${SETTLE_MS}ms ${SPRING_EASE}, height ${SETTLE_MS}ms ${SPRING_EASE}`;
+      const settleMs = motionMs(SETTLE_MS);
+      sheet.style.transition = `transform ${settleMs}ms ${SPRING_EASE}, height ${settleMs}ms ${SPRING_EASE}`;
       sheet.style.transform = 'translateY(0)';
     }
     if (scrim) {
-      scrim.style.transition = `opacity ${SETTLE_MS}ms ${SPRING_EASE}`;
+      scrim.style.transition = `opacity ${motionMs(SETTLE_MS)}ms ${SPRING_EASE}`;
       scrim.style.opacity = '';
     }
     if (expand) {

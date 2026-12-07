@@ -9,7 +9,57 @@ export const DISMISS_MS = 380;
 export const DISMISS_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 export const SPRING_EASE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
 
+/**
+ * Animation speed chosen in Settings, saved per device. 2 plays animations in
+ * half the time, 0.5 in twice the time, 0 turns them off. CSS reads it through
+ * --motion-scale (a duration multiplier); JS timings go through motionMs().
+ */
+export const ANIMATION_SPEEDS = [0, 0.5, 0.75, 1, 1.5, 2] as const;
+export type AnimationSpeed = (typeof ANIMATION_SPEEDS)[number];
+
+const SPEED_STORAGE_KEY = 'workouts.animationSpeed';
+
+function readStoredSpeed(): AnimationSpeed {
+  try {
+    const raw = window.localStorage.getItem(SPEED_STORAGE_KEY);
+    const speed = raw === null ? 1 : Number(raw);
+    return ANIMATION_SPEEDS.find((option) => option === speed) ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+let animationSpeed: AnimationSpeed = typeof window === 'undefined' ? 1 : readStoredSpeed();
+
+function applyAnimationSpeed() {
+  if (typeof document === 'undefined') return;
+  const scale = animationSpeed === 0 ? 0 : 1 / animationSpeed;
+  document.documentElement.style.setProperty('--motion-scale', String(scale));
+}
+applyAnimationSpeed();
+
+export function getAnimationSpeed(): AnimationSpeed {
+  return animationSpeed;
+}
+
+export function setAnimationSpeed(speed: AnimationSpeed): void {
+  animationSpeed = speed;
+  try {
+    window.localStorage.setItem(SPEED_STORAGE_KEY, String(speed));
+  } catch {
+    // Private mode or blocked storage: still applies for this session.
+  }
+  applyAnimationSpeed();
+}
+
+/** A base duration adjusted for the chosen animation speed. */
+export function motionMs(ms: number): number {
+  return animationSpeed === 0 ? 0 : Math.round(ms / animationSpeed);
+}
+
+/** True when animations should be skipped: the OS setting, or speed set to Off. */
 export function prefersReducedMotion(): boolean {
+  if (animationSpeed === 0) return true;
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -41,7 +91,7 @@ export function usePresence(open: boolean, exitMs: number = DISMISS_MS) {
         setMounted(false);
         setClosing(false);
       },
-      prefersReducedMotion() ? 0 : exitMs,
+      prefersReducedMotion() ? 0 : motionMs(exitMs),
     );
     return () => window.clearTimeout(timeout);
   }, [closing, exitMs]);
@@ -100,7 +150,7 @@ export function playExitSnapshot(
 
     const remove = () => clone.remove();
     clone.addEventListener('animationend', remove, { once: true });
-    window.setTimeout(remove, (options.durationMs ?? DISMISS_MS) + 100);
+    window.setTimeout(remove, motionMs(options.durationMs ?? DISMISS_MS) + 100);
   });
 }
 
