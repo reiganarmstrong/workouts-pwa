@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - includeSelectors: true
+    pairs:
+      app.kubernetes.io/name: workouts
+      app.kubernetes.io/part-of: workouts-pwa
+
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+
+# Override the container image tag/repository in your own overlay, e.g.:
+# images:
+#   - name: ghcr.io/owner/workouts-pwa
+#     newName: ghcr.io/<your-github-user>/workouts-pwa
+#     newTag: v1.0.0

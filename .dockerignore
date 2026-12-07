@@ -1,0 +1,37 @@
+# Git & VCS
+.git
+.gitignore
+.github
+
+# Dependencies & caches
+node_modules
+**/node_modules
+.pnpm-store
+.turbo
+.cache
+coverage
+
+# Build outputs (rebuilt inside Docker)
+**/dist
+**/build
+**/.vite
+
+# Local env & secrets
+.env
+.env.*
+!.env.example
+
+# Tests, docs & deploy manifests
+e2e
+playwright.config.ts
+playwright-report
+test-results
+docs
+deploy
+README.md
+LICENSE
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

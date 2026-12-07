@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workouts-config
+data:
+  NODE_ENV: "production"
+  PORT: "3000"
+  STATIC_DIR: "/app/apps/web/dist"
+  COOKIE_SECURE: "true"
+  SESSION_TTL_DAYS: "90"
+  WEBAUTHN_RP_NAME: "Workouts"
+  # Replace with the public or tailnet hostname where you access Workouts over HTTPS.
+  WEBAUTHN_RP_ID: "workouts.example.com"
+  WEBAUTHN_ORIGIN: "https://workouts.example.com"
+  # Contact URI included in VAPID Web Push headers (optional if Web Push is disabled).
+  VAPID_SUBJECT: "mailto:workouts@example.com"

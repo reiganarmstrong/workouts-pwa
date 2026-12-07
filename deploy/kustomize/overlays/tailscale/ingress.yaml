@@ -1,0 +1,23 @@
+# Exposes Workouts privately over your Tailscale tailnet with automatic
+# Let's Encrypt HTTPS via the Tailscale Kubernetes Operator.
+#
+# Prerequisites:
+#   1. Tailscale Kubernetes Operator installed in your cluster
+#   2. MagicDNS and HTTPS Certificates enabled in your Tailscale Admin Console
+#
+# The `tls.hosts: [workouts]` entry instructs the operator to expose this
+# Service at `https://workouts.<your-tailnet>.ts.net`.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: workouts-tailscale
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - workouts
+  defaultBackend:
+    service:
+      name: workouts
+      port:
+        number: 80

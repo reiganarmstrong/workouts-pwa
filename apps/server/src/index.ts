@@ -14,8 +14,8 @@ const databaseUrl =
   process.env.DATABASE_URL ?? 'postgres://workouts:workouts@127.0.0.1:5432/workouts';
 const port = Number(process.env.PORT ?? 3000);
 const isProd = process.env.NODE_ENV === 'production';
-const cookieSecure =
-  process.env.COOKIE_SECURE !== undefined ? process.env.COOKIE_SECURE === 'true' : isProd;
+const rawCookieSecure = process.env.COOKIE_SECURE ?? process.env.SESSION_COOKIE_SECURE;
+const cookieSecure = rawCookieSecure !== undefined ? rawCookieSecure === 'true' : isProd;
 const sessionTtlDays = Number(process.env.SESSION_TTL_DAYS ?? 90);
 const bootstrapSecret = process.env.BOOTSTRAP_SECRET?.trim() || undefined;
 const webauthn = parseWebAuthnConfigFromEnv(process.env);
