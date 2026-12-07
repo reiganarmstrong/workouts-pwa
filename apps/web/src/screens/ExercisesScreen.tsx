@@ -11,6 +11,7 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Cloud, CloudOff, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExerciseDetailSheet } from '@/components/exercises/ExerciseDetailSheet';
 import { ExerciseSheet } from '@/components/exercises/ExerciseSheet';
 import { LargeTitleScreen } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ export function ExercisesScreen() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
+  const [detailExercise, setDetailExercise] = useState<Exercise | null>(null);
 
   const allExercises = useLiveQuery(
     () =>
@@ -83,8 +85,7 @@ export function ExercisesScreen() {
   };
 
   const openExerciseSheet = (exercise: Exercise) => {
-    setSelectedExercise(exercise);
-    setSheetOpen(true);
+    setDetailExercise(exercise);
   };
 
   const resetFilters = () => {
@@ -301,6 +302,17 @@ export function ExercisesScreen() {
           ))}
         </div>
       )}
+
+      <ExerciseDetailSheet
+        open={detailExercise !== null}
+        exercise={detailExercise}
+        onClose={() => setDetailExercise(null)}
+        onEditCustomExercise={(ex) => {
+          setDetailExercise(null);
+          setSelectedExercise(ex);
+          setSheetOpen(true);
+        }}
+      />
 
       {user ? (
         <ExerciseSheet

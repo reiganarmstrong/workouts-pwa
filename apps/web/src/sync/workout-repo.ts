@@ -356,3 +356,97 @@ export async function finishActiveWorkout(
 export async function discardActiveWorkout(): Promise<void> {
   await workoutsDb.activeWorkout.delete(ACTIVE_WORKOUT_KEY);
 }
+
+/**
+ * Updates an existing completed workout offline-first: writes immediately to
+ * IndexedDB and enqueues a sync outbox upsert mutation.
+ */
+export async function updateCompletedWorkout(workout: Workout): Promise<Workout> {
+  const existing = await workoutsDb.workouts.get(workout.id);
+  if (!existing || existing.userId !== workout.userId || existing.deletedAt !== null) {
+    throw new Error('Workout not found');
+  }
+
+  const trimmedName = workout.name.trim();
+  if (!trimmedName) {
+    throw new Error('Workout name is required');
+  }
+
+  const now = nextTimestamp(existing.updatedAt);
+  const normalizedExercises: WorkoutExercise[] = cleanupOrphanWorkoutSupersets(
+    workout.exercises,
+  ).map((ex, idx) => ({
+    ...ex,
+    sortOrder: idx,
+    notes: ex.notes?.trim() ? ex.notes.trim() : null,
+    sets: ex.sets.map((set) => ({ ...set })),
+  }));
+
+  const updated: Workout = {
+    ...existing,
+    name: trimmedName,
+    notes: workout.notes?.trim() ? workout.notes.trim() : null,
+    startedAt: workout.startedAt,
+    completedAt: workout.completedAt,
+    durationSeconds: Math.max(0, Math.round(workout.durationSeconds)),
+    exercises: normalizedExercises,
+    updatedAt: now,
+    deletedAt: null,
+  };
+
+  await workoutsDb.transaction('rw', [workoutsDb.workouts, workoutsDb.outbox], async () => {
+    await workoutsDb.workouts.put(updated);
+    await workoutsDb.outbox.put({
+      id: crypto.randomUUID(),
+      entityType: 'workout',
+      entityId: updated.id,
+      operation: 'upsert',
+      payload: {
+        routineId: updated.routineId,
+        name: updated.name,
+        notes: updated.notes,
+        startedAt: updated.startedAt,
+        completedAt: updated.completedAt,
+        durationSeconds: updated.durationSeconds,
+        exercises: updated.exercises,
+      },
+      clientUpdatedAt: now,
+      createdAt: now,
+    });
+  });
+
+  syncEngine.scheduleSync();
+  return updated;
+}
+
+/**
+ * Soft-deletes a completed workout offline-first: stamps deletedAt locally in
+ * IndexedDB and enqueues a sync outbox delete tombstone mutation.
+ */
+export async function deleteCompletedWorkout(workoutId: string): Promise<void> {
+  const existing = await workoutsDb.workouts.get(workoutId);
+  if (!existing || existing.deletedAt !== null) {
+    return;
+  }
+
+  const now = nextTimestamp(existing.updatedAt);
+  const deleted: Workout = {
+    ...existing,
+    deletedAt: now,
+    updatedAt: now,
+  };
+
+  await workoutsDb.transaction('rw', [workoutsDb.workouts, workoutsDb.outbox], async () => {
+    await workoutsDb.workouts.put(deleted);
+    await workoutsDb.outbox.put({
+      id: crypto.randomUUID(),
+      entityType: 'workout',
+      entityId: workoutId,
+      operation: 'delete',
+      clientUpdatedAt: now,
+      createdAt: now,
+    });
+  });
+
+  syncEngine.scheduleSync();
+}

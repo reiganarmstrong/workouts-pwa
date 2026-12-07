@@ -1,11 +1,15 @@
 import {
+  PERSONAL_RECORD_LABELS,
   SET_TYPE_LABELS,
+  detectLiveSetPRs,
+  detectPersonalRecords,
   type ActiveWorkoutDraft,
   type Exercise,
   type ExerciseTrackingType,
   type Routine,
   type SetType,
   type WeightUnit,
+  type Workout,
   type WorkoutExercise,
   type WorkoutSet,
 } from '@workouts/shared';
@@ -22,6 +26,7 @@ import {
   Timer,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { PrBadge } from '@/components/history/PrBadge';
 import { ExercisePickerSheet } from '@/components/routines/ExercisePickerSheet';
 import { ActionSheet, type ActionSheetOption } from '@/components/ui/action-sheet';
 import { Button } from '@/components/ui/button';
@@ -202,6 +207,34 @@ export function ActiveWorkoutSheet() {
   const exerciseById = useMemo(
     () => new Map(exercises.map((ex) => [ex.id, ex])),
     [exercises],
+  );
+
+  const priorWorkouts = useLiveQuery(
+    () => {
+      if (!user) return [] as Workout[];
+      return workoutsDb.workouts
+        .filter((w) => w.userId === user.id && w.deletedAt === null)
+        .toArray();
+    },
+    [user?.id],
+    [] as Workout[],
+  );
+
+  const exerciseUnits = useMemo(() => {
+    const map: Record<string, WeightUnit | null> = {};
+    for (const ex of exercises) {
+      map[ex.id] = ex.unitOverride;
+    }
+    return map;
+  }, [exercises]);
+
+  const priorPRSummary = useMemo(
+    () =>
+      detectPersonalRecords(priorWorkouts, {
+        defaultUnit: 'lb',
+        exerciseUnits,
+      }),
+    [priorWorkouts, exerciseUnits],
   );
 
   const sourceRoutine = useLiveQuery(
@@ -713,17 +746,37 @@ export function ActiveWorkoutSheet() {
               rawInputOverrides[distanceKey] ??
               (set.distance !== null ? formatNumberClean(set.distance) : '');
 
+            const livePRs = set.isCompleted
+              ? detectLiveSetPRs(item.exerciseId, set, priorWorkouts, {
+                  setUnit: unit,
+                  defaultUnit: 'lb',
+                  exerciseUnits,
+                  priorSummary: priorPRSummary,
+                })
+              : [];
+
             return (
-              <div
-                key={set.id}
-                data-testid={`set-row-${index}-${setIndex}`}
-                data-completed={set.isCompleted ? 'true' : 'false'}
-                className={cn(
-                  'grid min-h-[48px] items-center gap-1.5 px-4 py-1 transition-colors',
-                  gridColsClass,
-                  set.isCompleted && 'bg-[var(--row-complete)]',
-                )}
-              >
+              <div key={set.id}>
+                {livePRs.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1 px-4 pt-1 pb-0.5">
+                    {livePRs.map((prType) => (
+                      <PrBadge
+                        key={prType}
+                        data-testid="live-pr-badge"
+                        label={`PR · ${PERSONAL_RECORD_LABELS[prType]}`}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                <div
+                  data-testid={`set-row-${index}-${setIndex}`}
+                  data-completed={set.isCompleted ? 'true' : 'false'}
+                  className={cn(
+                    'grid min-h-[48px] items-center gap-1.5 px-4 py-1 transition-colors',
+                    gridColsClass,
+                    set.isCompleted && 'bg-[var(--row-complete)]',
+                  )}
+                >
                 {/* Set type badge */}
                 <button
                   type="button"
@@ -926,6 +979,7 @@ export function ActiveWorkoutSheet() {
                     <Check className="h-4 w-4" strokeWidth={2.8} />
                   </span>
                 </button>
+                </div>
               </div>
             );
           })}
