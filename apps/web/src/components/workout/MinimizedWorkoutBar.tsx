@@ -17,7 +17,7 @@ export function MinimizedWorkoutBar() {
 
   return (
     <div
-      className="fixed inset-x-2 z-30 mx-auto max-w-[560px]"
+      className="accessory-present fixed inset-x-2 z-30 mx-auto max-w-[560px]"
       style={{
         bottom: 'calc(var(--tab-h) + var(--safe-bottom) + 8px)',
         paddingLeft: 'var(--safe-left)',

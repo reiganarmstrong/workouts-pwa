@@ -339,6 +339,101 @@
   animation: scrim-present 420ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
+@keyframes slide-down-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Full-screen active workout: slides up on start/expand, down on minimize/finish.
+   backwards (not both) so no transform lingers on the presented layer. */
+.workout-present {
+  animation: sheet-present 420ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+
+.workout-dismiss {
+  animation: slide-down-out 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* Bottom action sheets float above the home indicator, so travel past it. */
+@keyframes action-sheet-present {
+  from {
+    transform: translateY(calc(100% + 64px));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes action-sheet-dismiss {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(100% + 64px));
+  }
+}
+
+.action-sheet-present {
+  animation: action-sheet-present 420ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+
+.action-sheet-dismiss {
+  animation: action-sheet-dismiss 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.scrim-dismiss {
+  animation: fade-out 280ms ease-out forwards;
+}
+
+/* Centered alerts: iOS zooms in from slightly large and fades in, then fades out. */
+@keyframes alert-present {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.alert-present {
+  animation: alert-present 260ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.alert-dismiss {
+  animation: fade-out 200ms ease-out forwards;
+}
+
+/* Floating bars above the tab bar (minimized workout, rest timer). */
+@keyframes accessory-present {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.accessory-present {
+  animation: accessory-present 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
 /* Reduced motion (§4.6, §7): present, dismiss, push and pop happen instantly. */
 @media (prefers-reduced-motion: reduce) {
   *,

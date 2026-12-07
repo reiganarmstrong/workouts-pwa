@@ -33,7 +33,8 @@ import {
   Sun,
   Timer,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { playExitSnapshot, usePresence } from '@/lib/motion';
 import { PrBadge } from '@/components/history/PrBadge';
 import { ExercisePickerSheet } from '@/components/routines/ExercisePickerSheet';
 import { ActionSheet, type ActionSheetOption } from '@/components/ui/action-sheet';
@@ -155,6 +156,21 @@ export function ActiveWorkoutSheet() {
   const [updateRoutineChecked, setUpdateRoutineChecked] = useState(true);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const finishAlert = usePresence(finishConfirmOpen, 200);
+  const discardAlert = usePresence(discardConfirmOpen, 200);
+
+  // Slide the full-screen workout down when it closes (minimize, finish, discard).
+  // Its data is gone after Finish/Discard, so animate a snapshot of the last frame.
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const bodyScrollTop = useRef(0);
+  const sheetVisible = Boolean(user && activeWorkout && isExpanded);
+  useLayoutEffect(() => {
+    if (!sheetVisible) return;
+    const node = sheetRef.current;
+    return () => {
+      playExitSnapshot(node, { className: 'workout-dismiss', scrollTop: bodyScrollTop.current });
+    };
+  }, [sheetVisible]);
 
   const exercises = useLiveQuery(
     () => workoutsDb.exercises.filter((ex) => ex.deletedAt === null).toArray(),
@@ -987,7 +1003,8 @@ export function ActiveWorkoutSheet() {
       aria-modal="true"
       aria-label="Active workout"
       data-testid="active-workout-sheet"
-      className="fixed inset-0 z-40 flex flex-col bg-bg text-label"
+      ref={sheetRef}
+      className="workout-present fixed inset-0 z-40 flex flex-col bg-bg text-label"
     >
       {/* Translucent iOS Nav Bar */}
       <header
@@ -1083,6 +1100,10 @@ export function ActiveWorkoutSheet() {
 
       {/* Scrollable Body */}
       <div
+        data-scroll-restore
+        onScroll={(event) => {
+          bodyScrollTop.current = event.currentTarget.scrollTop;
+        }}
         className="flex-1 overflow-y-auto"
         style={{
           paddingTop: 'calc(var(--safe-top) + var(--nav-h))',
@@ -1310,19 +1331,31 @@ export function ActiveWorkoutSheet() {
       </Sheet>
 
       {/* Finish Workout Confirmation Alert */}
-      {finishConfirmOpen ? (
+      {finishAlert.mounted ? (
         <div
           role="alertdialog"
           aria-modal="true"
           aria-label="Finish workout"
-          className="fixed inset-0 z-50 flex items-center justify-center px-6"
+          aria-hidden={finishAlert.closing || undefined}
+          className={cn(
+            'fixed inset-0 z-50 flex items-center justify-center px-6',
+            finishAlert.closing && 'pointer-events-none',
+          )}
         >
           <div
-            className="fixed inset-0 bg-[var(--scrim)]"
+            className={cn(
+              'fixed inset-0 bg-[var(--scrim)]',
+              finishAlert.closing ? 'scrim-dismiss' : 'scrim-present',
+            )}
             onClick={() => !submitting && setFinishConfirmOpen(false)}
             aria-hidden="true"
           />
-          <div className="ios-thick-material relative z-10 w-full max-w-[300px] overflow-hidden rounded-[14px] text-center">
+          <div
+            className={cn(
+              'ios-thick-material relative z-10 w-full max-w-[300px] overflow-hidden rounded-[14px] text-center',
+              finishAlert.closing ? 'alert-dismiss' : 'alert-present',
+            )}
+          >
             <div className="px-4 pt-5 pb-4">
               <h2 className="text-headline text-label">Finish workout?</h2>
               <p className="mt-1 text-footnote text-label-secondary tabular-nums">
@@ -1367,19 +1400,31 @@ export function ActiveWorkoutSheet() {
       ) : null}
 
       {/* Discard Workout Confirmation Alert */}
-      {discardConfirmOpen ? (
+      {discardAlert.mounted ? (
         <div
           role="alertdialog"
           aria-modal="true"
           aria-label="Discard workout"
-          className="fixed inset-0 z-50 flex items-center justify-center px-6"
+          aria-hidden={discardAlert.closing || undefined}
+          className={cn(
+            'fixed inset-0 z-50 flex items-center justify-center px-6',
+            discardAlert.closing && 'pointer-events-none',
+          )}
         >
           <div
-            className="fixed inset-0 bg-[var(--scrim)]"
+            className={cn(
+              'fixed inset-0 bg-[var(--scrim)]',
+              discardAlert.closing ? 'scrim-dismiss' : 'scrim-present',
+            )}
             onClick={() => !submitting && setDiscardConfirmOpen(false)}
             aria-hidden="true"
           />
-          <div className="ios-thick-material relative z-10 w-full max-w-[300px] overflow-hidden rounded-[14px] text-center">
+          <div
+            className={cn(
+              'ios-thick-material relative z-10 w-full max-w-[300px] overflow-hidden rounded-[14px] text-center',
+              discardAlert.closing ? 'alert-dismiss' : 'alert-present',
+            )}
+          >
             <div className="px-4 pt-5 pb-4">
               <h2 className="text-headline text-label">Discard workout?</h2>
               <p className="mt-1 text-footnote text-label-secondary">

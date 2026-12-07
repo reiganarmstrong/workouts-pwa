@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { cn } from '@/lib/cn';
+import { usePresence } from '@/lib/motion';
 
 export interface ActionSheetOption {
   label: string;
@@ -17,6 +18,8 @@ export interface ActionSheetProps {
 }
 
 export function ActionSheet({ open, onClose, title, message, options }: ActionSheetProps) {
+  const { mounted, closing } = usePresence(open);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -28,22 +31,31 @@ export function ActionSheet({ open, onClose, title, message, options }: ActionSh
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center px-2"
+      className={cn(
+        'fixed inset-0 z-50 flex items-end justify-center px-2',
+        closing && 'pointer-events-none',
+      )}
       style={{ paddingBottom: 'calc(var(--safe-bottom) + 8px)' }}
       role="dialog"
       aria-modal="true"
       aria-label={title ?? 'Actions'}
+      aria-hidden={closing || undefined}
     >
       <div
-        className="fixed inset-0 bg-[var(--scrim)]"
+        className={cn('fixed inset-0 bg-[var(--scrim)]', closing ? 'scrim-dismiss' : 'scrim-present')}
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-[440px] space-y-2">
+      <div
+        className={cn(
+          'relative z-10 w-full max-w-[440px] space-y-2',
+          closing ? 'action-sheet-dismiss' : 'action-sheet-present',
+        )}
+      >
         <div className="ios-thick-material overflow-hidden rounded-[14px]">
           {title || message ? (
             <div className="ios-hairline-b px-4 py-3 text-center">

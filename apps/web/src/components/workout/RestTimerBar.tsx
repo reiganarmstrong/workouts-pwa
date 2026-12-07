@@ -61,7 +61,7 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
   if (restCompleteNotice && !restTimer) {
     return (
       <div
-        className="fixed inset-x-2 z-40 mx-auto max-w-[560px]"
+        className="accessory-present fixed inset-x-2 z-40 mx-auto max-w-[560px]"
         style={containerStyle}
       >
         <button
@@ -104,7 +104,7 @@ export function RestTimerBar({ placement }: RestTimerBarProps) {
 
   return (
     <div
-      className="fixed inset-x-2 z-40 mx-auto max-w-[560px]"
+      className="accessory-present fixed inset-x-2 z-40 mx-auto max-w-[560px]"
       style={containerStyle}
     >
       <div
