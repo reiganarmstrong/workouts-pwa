@@ -1,5 +1,18 @@
-import type { InviteSummary } from '@workouts/shared';
-import { Check, Copy, Link2, LogOut, Shield, SunMoon, Trash2 } from 'lucide-react';
+import {
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON,
+} from '@simplewebauthn/browser';
+import type { InviteSummary, PasskeySummary } from '@workouts/shared';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Link2,
+  LogOut,
+  Shield,
+  SunMoon,
+  Trash2,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { LargeTitleScreen } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -10,10 +23,16 @@ import {
   InsetRow,
   SettingsIconTile,
 } from '@/components/ui/grouped-list';
+import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTheme, type ThemePreference } from '@/lib/theme';
+import {
+  formatWebAuthnError,
+  isWebAuthnSupported,
+  suggestPasskeyLabel,
+} from '@/lib/webauthn';
 
 type ExpiryChoice = '24' | '168';
 
@@ -29,7 +48,29 @@ export function SettingsScreen() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
+  const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
+  const [passkeysLoading, setPasskeysLoading] = useState(false);
+  const [passkeyLabel, setPasskeyLabel] = useState(() => suggestPasskeyLabel());
+  const [enrollingPasskey, setEnrollingPasskey] = useState(false);
+  const [deletingPasskeyId, setDeletingPasskeyId] = useState<string | null>(null);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null);
+  const webAuthnSupported = isWebAuthnSupported();
+
   const isAdmin = user?.role === 'admin';
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeysLoading(true);
+    setPasskeyError(null);
+    try {
+      const res = await api.getPasskeys();
+      setPasskeys(res.passkeys);
+    } catch (err) {
+      setPasskeyError(err instanceof ApiClientError ? err.message : 'Unable to load passkeys');
+    } finally {
+      setPasskeysLoading(false);
+    }
+  }, []);
 
   const loadInvites = useCallback(async () => {
     if (!isAdmin) return;
@@ -46,8 +87,48 @@ export function SettingsScreen() {
   }, [isAdmin]);
 
   useEffect(() => {
+    void loadPasskeys();
     void loadInvites();
-  }, [loadInvites]);
+  }, [loadPasskeys, loadInvites]);
+
+  const handleEnrollPasskey = async () => {
+    setEnrollingPasskey(true);
+    setPasskeyError(null);
+    setPasskeyNotice(null);
+    try {
+      const { challengeId, options } = await api.getPasskeyRegisterOptions();
+      const attestation = await startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      });
+      const trimmedLabel = passkeyLabel.trim() || suggestPasskeyLabel();
+      const res = await api.verifyPasskeyRegister({
+        challengeId,
+        label: trimmedLabel,
+        response: attestation as unknown as Record<string, unknown>,
+      });
+      setPasskeys((prev) => [res.passkey, ...prev]);
+      setPasskeyLabel(suggestPasskeyLabel());
+      setPasskeyNotice(`Added passkey “${res.passkey.label}”.`);
+    } catch (err) {
+      setPasskeyError(formatWebAuthnError(err, 'register'));
+    } finally {
+      setEnrollingPasskey(false);
+    }
+  };
+
+  const handleDeletePasskey = async (id: string) => {
+    setDeletingPasskeyId(id);
+    setPasskeyError(null);
+    setPasskeyNotice(null);
+    try {
+      await api.deletePasskey(id);
+      setPasskeys((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setPasskeyError(err instanceof ApiClientError ? err.message : 'Unable to remove passkey');
+    } finally {
+      setDeletingPasskeyId(null);
+    }
+  };
 
   const handleCreateInvite = async () => {
     setCreatingInvite(true);
@@ -145,6 +226,103 @@ export function SettingsScreen() {
           </div>
         </InsetRow>
       </InsetGroup>
+
+      <InsetGroupHeader>Passkeys</InsetGroupHeader>
+      <InsetGroup>
+        <InsetRow
+          leading={
+            <SettingsIconTile colorClass="bg-ios-green">
+              <KeyRound className="h-4 w-4" />
+            </SettingsIconTile>
+          }
+        >
+          <div className="flex flex-col gap-3 py-1">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="passkey-label" className="text-footnote text-label-secondary">
+                Device label
+              </label>
+              <Input
+                id="passkey-label"
+                type="text"
+                maxLength={64}
+                placeholder="e.g. iPhone 15 Pro"
+                value={passkeyLabel}
+                onChange={(e) => setPasskeyLabel(e.target.value)}
+                disabled={!webAuthnSupported || enrollingPasskey}
+                className="rounded-[8px] bg-fill-tertiary px-3 py-2 text-body"
+              />
+            </div>
+            <Button
+              fullWidth
+              onClick={() => void handleEnrollPasskey()}
+              disabled={!webAuthnSupported || enrollingPasskey}
+            >
+              {enrollingPasskey ? 'Waiting for passkey…' : 'Add passkey'}
+            </Button>
+            {!webAuthnSupported ? (
+              <p className="text-footnote text-label-secondary">
+                Passkeys are not supported in this browser.
+              </p>
+            ) : null}
+          </div>
+        </InsetRow>
+
+        {passkeysLoading ? (
+          <InsetRow>
+            <span className="text-subhead text-label-secondary">Loading passkeys…</span>
+          </InsetRow>
+        ) : passkeys.length === 0 ? (
+          <InsetRow>
+            <span className="text-subhead text-label-secondary">
+              No passkeys enrolled yet.
+            </span>
+          </InsetRow>
+        ) : (
+          passkeys.map((pk) => (
+            <InsetRow
+              key={pk.id}
+              trailing={
+                <Button
+                  variant="plainDestructive"
+                  aria-label={`Remove passkey ${pk.label}`}
+                  disabled={deletingPasskeyId === pk.id}
+                  onClick={() => void handleDeletePasskey(pk.id)}
+                >
+                  <Trash2 className="h-5 w-5" />
+                </Button>
+              }
+            >
+              <div className="flex items-center gap-2">
+                <span className="truncate text-body text-label">{pk.label}</span>
+                {pk.backedUp ? (
+                  <span className="shrink-0 rounded-full bg-fill-tertiary px-2 py-0.5 text-caption2 font-medium text-label-secondary">
+                    Synced
+                  </span>
+                ) : null}
+              </div>
+              <div className="text-footnote text-label-secondary tabular-nums">
+                Added {new Date(pk.createdAt).toLocaleDateString()} ·{' '}
+                {pk.lastUsedAt
+                  ? `Last used ${new Date(pk.lastUsedAt).toLocaleDateString()}`
+                  : 'Never used'}
+              </div>
+            </InsetRow>
+          ))
+        )}
+      </InsetGroup>
+      <InsetGroupFooter>
+        Use Face ID, Touch ID, or a security key to sign in without typing your password.
+      </InsetGroupFooter>
+      {passkeyNotice ? (
+        <p role="status" className="px-8 pt-2 text-footnote text-ios-green">
+          {passkeyNotice}
+        </p>
+      ) : null}
+      {passkeyError ? (
+        <p role="alert" className="px-8 pt-2 text-footnote text-ios-red">
+          {passkeyError}
+        </p>
+      ) : null}
 
       {isAdmin ? (
         <>

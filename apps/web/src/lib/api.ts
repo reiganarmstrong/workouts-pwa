@@ -8,6 +8,13 @@ import type {
   InviteResponse,
   InviteValidationResponse,
   LoginRequest,
+  PasskeyListResponse,
+  PasskeyLoginOptionsRequest,
+  PasskeyLoginOptionsResponse,
+  PasskeyLoginVerifyRequest,
+  PasskeyRegisterOptionsResponse,
+  PasskeyRegisterVerifyRequest,
+  PasskeyResponse,
   RegisterRequest,
   SyncPullResponse,
   SyncPushRequest,
@@ -104,6 +111,45 @@ export const api = {
 
   validateInvite(token: string): Promise<InviteValidationResponse> {
     return requestJson<InviteValidationResponse>(`/api/invites/${encodeURIComponent(token)}`);
+  },
+
+  getPasskeys(): Promise<PasskeyListResponse> {
+    return requestJson<PasskeyListResponse>('/api/passkeys');
+  },
+
+  deletePasskey(id: string): Promise<{ ok: true }> {
+    return requestJson<{ ok: true }>(`/api/passkeys/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getPasskeyRegisterOptions(): Promise<PasskeyRegisterOptionsResponse> {
+    return requestJson<PasskeyRegisterOptionsResponse>('/api/auth/passkeys/register/options', {
+      method: 'POST',
+    });
+  },
+
+  verifyPasskeyRegister(payload: PasskeyRegisterVerifyRequest): Promise<PasskeyResponse> {
+    return requestJson<PasskeyResponse>('/api/auth/passkeys/register/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getPasskeyLoginOptions(
+    payload: PasskeyLoginOptionsRequest = {},
+  ): Promise<PasskeyLoginOptionsResponse> {
+    return requestJson<PasskeyLoginOptionsResponse>('/api/auth/passkeys/login/options', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  verifyPasskeyLogin(payload: PasskeyLoginVerifyRequest): Promise<AuthUserResponse> {
+    return requestJson<AuthUserResponse>('/api/auth/passkeys/login/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   sync(payload: SyncPushRequest): Promise<SyncPullResponse> {

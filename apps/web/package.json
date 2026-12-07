@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
     "@tanstack/react-router": "^1.114.27",
     "@workouts/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { parseWebAuthnConfigFromEnv } from './auth/passkeys.js';
 import { createDatabase } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { seedBuiltInExercises } from './db/seed-exercises.js';
@@ -14,6 +15,7 @@ const cookieSecure =
   process.env.COOKIE_SECURE !== undefined ? process.env.COOKIE_SECURE === 'true' : isProd;
 const sessionTtlDays = Number(process.env.SESSION_TTL_DAYS ?? 90);
 const bootstrapSecret = process.env.BOOTSTRAP_SECRET?.trim() || undefined;
+const webauthn = parseWebAuthnConfigFromEnv(process.env);
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultStaticDir = path.resolve(currentDir, '../../web/dist');
@@ -30,6 +32,7 @@ const app = createApp({
   sessionTtlDays,
   bootstrapSecret,
   staticDir,
+  webauthn,
 });
 
 const server = serve(

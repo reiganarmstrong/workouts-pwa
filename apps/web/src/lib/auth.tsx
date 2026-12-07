@@ -1,3 +1,7 @@
+import {
+  startAuthentication,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser';
 import type {
   BootstrapRequest,
   LoginRequest,
@@ -52,6 +56,7 @@ interface AuthContextValue {
   refresh: () => Promise<void>;
   bootstrap: (payload: BootstrapRequest) => Promise<User>;
   login: (payload: LoginRequest) => Promise<User>;
+  loginWithPasskey: (username?: string) => Promise<User>;
   register: (payload: RegisterRequest) => Promise<User>;
   logout: () => Promise<void>;
 }
@@ -112,6 +117,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   }, []);
 
+  const loginWithPasskey = useCallback(async (username?: string) => {
+    const trimmed = username?.trim();
+    const { challengeId, options } = await api.getPasskeyLoginOptions(
+      trimmed ? { username: trimmed } : {},
+    );
+    const assertion = await startAuthentication({
+      optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+    });
+    const res = await api.verifyPasskeyLogin({
+      challengeId,
+      response: assertion as unknown as Record<string, unknown>,
+    });
+    setUser(res.user);
+    return res.user;
+  }, []);
+
   const register = useCallback(async (payload: RegisterRequest) => {
     const res = await api.register(payload);
     setUser(res.user);
@@ -141,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh,
         bootstrap,
         login,
+        loginWithPasskey,
         register,
         logout,
       }}
