@@ -154,6 +154,7 @@ class SyncEngine {
           workoutsDb.routineFolders,
           workoutsDb.routines,
           workoutsDb.workouts,
+          workoutsDb.userPreferences,
           workoutsDb.outbox,
           workoutsDb.syncMeta,
         ],
@@ -192,6 +193,13 @@ class SyncEngine {
           );
           if (workoutsToPut.length > 0) {
             await workoutsDb.workouts.bulkPut(workoutsToPut);
+          }
+
+          const preferencesToPut = (response.changes.userPreferences ?? []).filter(
+            (pref) => !inFlightEntityIds.has(pref.id),
+          );
+          if (preferencesToPut.length > 0) {
+            await workoutsDb.userPreferences.bulkPut(preferencesToPut);
           }
 
           await setSyncMeta('lastSyncedAt', response.serverTime);
