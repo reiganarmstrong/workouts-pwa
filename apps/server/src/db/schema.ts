@@ -3,6 +3,7 @@ import type {
   ExerciseTrackingType,
   MuscleGroup,
   RoutineExercise,
+  ScheduledTimerPushStatus,
   WeightUnit,
   WorkoutExercise,
 } from '@workouts/shared';
@@ -15,6 +16,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -193,6 +195,46 @@ export const workouts = pgTable(
   ],
 );
 
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('push_subscriptions_user_id_idx').on(table.userId),
+    uniqueIndex('push_subscriptions_user_endpoint_uidx').on(table.userId, table.endpoint),
+  ],
+);
+
+export const scheduledTimerPushes = pgTable(
+  'scheduled_timer_pushes',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    timerId: text('timer_id').notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    label: text('label'),
+    status: text('status').$type<ScheduledTimerPushStatus>().notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('scheduled_timer_pushes_user_id_idx').on(table.userId),
+    index('scheduled_timer_pushes_status_ends_at_idx').on(table.status, table.endsAt),
+    uniqueIndex('scheduled_timer_pushes_user_timer_uidx').on(table.userId, table.timerId),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
@@ -202,3 +244,5 @@ export type ExerciseRow = typeof exercises.$inferSelect;
 export type RoutineFolderRow = typeof routineFolders.$inferSelect;
 export type RoutineRow = typeof routines.$inferSelect;
 export type WorkoutRow = typeof workouts.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+export type ScheduledTimerPushRow = typeof scheduledTimerPushes.$inferSelect;
