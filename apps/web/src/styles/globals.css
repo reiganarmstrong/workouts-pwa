@@ -66,6 +66,10 @@
 
   /* Materials */
   --bar-material: rgba(249, 249, 249, 0.8);
+  /* Opaque top bar. iOS 26 Home Screen apps blur the status bar and ~40pt below
+     it unless a full-width fixed bar with an opaque background covers the top
+     edge (https://github.com/rexdotsh/ios-pwa-top-blur). */
+  --bar-opaque: #F9F9F9;
   --thick-material: rgba(246, 246, 246, 0.9);
   --scrim: rgba(0, 0, 0, 0.4);
   --chart-grid: rgba(60, 60, 67, 0.12);
@@ -108,6 +112,7 @@
   --row-complete: rgba(48, 209, 88, 0.16);
 
   --bar-material: rgba(28, 28, 30, 0.78);
+  --bar-opaque: #161618;
   --thick-material: rgba(44, 44, 46, 0.9);
   --scrim: rgba(0, 0, 0, 0.55);
   --chart-grid: rgba(235, 235, 245, 0.12);

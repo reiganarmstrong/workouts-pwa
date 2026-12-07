@@ -991,11 +991,11 @@ export function ActiveWorkoutSheet() {
     >
       {/* Translucent iOS Nav Bar */}
       <header
-        className="ios-hairline-b shrink-0"
+        className="ios-hairline-b fixed inset-x-0 top-0 z-10"
         style={{
-          // Solid, not backdrop-filter: nothing scrolls under this bar, and WebKit
-          // renders backdrop-filter inside this full-screen fixed layer blurry on iOS.
-          backgroundColor: 'var(--bar-material)',
+          // Fixed, full-width and opaque with no backdrop-filter: the only top bar
+          // iOS 26 Home Screen apps don't cover with the system edge blur.
+          backgroundColor: 'var(--bar-opaque)',
           paddingTop: 'var(--safe-top)',
           paddingLeft: 'calc(8px + var(--safe-left))',
           paddingRight: 'calc(12px + var(--safe-right))',
@@ -1085,6 +1085,7 @@ export function ActiveWorkoutSheet() {
       <div
         className="flex-1 overflow-y-auto"
         style={{
+          paddingTop: 'calc(var(--safe-top) + var(--nav-h))',
           paddingBottom: 'calc(var(--safe-bottom) + 96px)',
           paddingLeft: 'var(--safe-left)',
           paddingRight: 'var(--safe-right)',

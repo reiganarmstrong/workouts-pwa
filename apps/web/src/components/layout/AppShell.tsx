@@ -116,9 +116,15 @@ export function LargeTitleScreen({
       <header
         className={cn(
           'fixed inset-x-0 top-0 z-20 flex items-end transition-colors duration-150',
-          scrolled ? 'ios-bar-material ios-hairline-b' : 'bg-transparent',
+          scrolled ? 'ios-hairline-b' : null,
         )}
         style={{
+          // Always opaque (page colour at rest, bar colour once scrolled), never
+          // transparent or backdrop-filtered: iOS 26 Home Screen apps otherwise
+          // draw the system edge blur over this bar.
+          backgroundColor: scrolled
+            ? 'var(--bar-opaque)'
+            : 'var(--system-grouped-background)',
           height: 'calc(var(--safe-top) + var(--nav-h))',
           paddingTop: 'var(--safe-top)',
           paddingLeft: 'calc(16px + var(--safe-left))',
