@@ -98,3 +98,15 @@ export function playExitSnapshot(
     window.setTimeout(remove, (options.durationMs ?? DISMISS_MS) + 100);
   });
 }
+
+/**
+ * Returns `value`, or the last non-null value while it's null. Lets a sheet keep
+ * showing its item while it animates closed after the parent clears the selection.
+ */
+export function useRetainedValue<T>(value: T | null | undefined): T | null {
+  const [retained, setRetained] = useState<T | null>(value ?? null);
+  if (value != null && value !== retained) {
+    setRetained(value);
+  }
+  return value ?? retained;
+}

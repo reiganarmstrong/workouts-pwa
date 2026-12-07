@@ -17,6 +17,7 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Trophy } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
+import { useRetainedValue } from '@/lib/motion';
 import {
   Area,
   AreaChart,
@@ -84,10 +85,12 @@ interface ChartDatum {
 
 export function ExerciseDetailSheet({
   open,
-  exercise,
+  exercise: exerciseProp,
   onClose,
   onEditCustomExercise,
 }: ExerciseDetailSheetProps) {
+  // Keep the last exercise on screen while the sheet animates closed.
+  const exercise = useRetainedValue(exerciseProp);
   const { user } = useAuth();
   const gradientId = useId().replace(/:/g, '');
   const [metric, setMetric] = useState<ChartMetric>('est1rm');
@@ -170,7 +173,7 @@ export function ExerciseDetailSheet({
     return map;
   }, [prSummary, exercise]);
 
-  if (!open || !exercise) return null;
+  if (!exercise) return null;
 
   const metricInfo = METRIC_META[metric];
   const unitSuffix = metricInfo.usesWeightUnit ? displayUnit : metricInfo.emptyUnit;

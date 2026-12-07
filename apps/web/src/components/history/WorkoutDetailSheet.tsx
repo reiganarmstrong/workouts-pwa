@@ -24,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useRetainedValue } from '@/lib/motion';
 import { ExercisePickerSheet } from '@/components/routines/ExercisePickerSheet';
 import { ActionSheet, type ActionSheetOption } from '@/components/ui/action-sheet';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export interface WorkoutDetailSheetProps {
 
 export function WorkoutDetailSheet({
   open,
-  workout,
+  workout: workoutProp,
   exerciseById,
   workoutPRs,
   prBySetId,
@@ -60,6 +61,8 @@ export function WorkoutDetailSheet({
   onSelectExercise,
 }: WorkoutDetailSheetProps) {
   const { defaultUnit, unitFor, analyticsOptions } = useWeightUnits();
+  // Keep the last workout on screen while the sheet animates closed.
+  const workout = useRetainedValue(workoutProp);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<Workout | null>(null);
   const [saving, setSaving] = useState(false);
@@ -82,7 +85,7 @@ export function WorkoutDetailSheet({
     setSetTypeTarget(null);
   }, [open, workout]);
 
-  if (!open || !workout || !draft) return null;
+  if (!workout || !draft) return null;
 
   const activeData = isEditing ? draft : workout;
   const stats = computeWorkoutStats(activeData, analyticsOptions);
