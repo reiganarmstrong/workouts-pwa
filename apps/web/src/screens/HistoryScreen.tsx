@@ -42,7 +42,8 @@ export function HistoryScreen() {
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
 
-  const workouts = useLiveQuery(
+  // undefined until IndexedDB answers, so the empty state never flashes on open.
+  const loadedWorkouts = useLiveQuery(
     () => {
       if (!user) return [] as Workout[];
       return workoutsDb.workouts
@@ -50,8 +51,9 @@ export function HistoryScreen() {
         .toArray();
     },
     [user?.id],
-    [] as Workout[],
   );
+  const loaded = loadedWorkouts !== undefined;
+  const workouts = useMemo(() => loadedWorkouts ?? [], [loadedWorkouts]);
 
   const exercises = useLiveQuery(
     () => workoutsDb.exercises.filter((ex) => ex.deletedAt === null).toArray(),
@@ -148,7 +150,7 @@ export function HistoryScreen() {
         </button>
       </div>
 
-      {sortedWorkouts.length === 0 ? (
+      {!loaded ? null : sortedWorkouts.length === 0 ? (
         <div className="pt-2">
           <InsetGroup>
             <InsetRow

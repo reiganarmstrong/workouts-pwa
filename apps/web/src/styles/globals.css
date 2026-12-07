@@ -314,7 +314,7 @@
 /* Sheet present/dismiss motion (design system §4.6). Every dismissal shares one
    duration and curve (fast start, soft landing); keep in sync with lib/motion.ts. */
 :root {
-  --dismiss-ms: 240ms;
+  --dismiss-ms: 380ms;
   --dismiss-ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 

@@ -92,7 +92,9 @@ export function WorkoutScreen() {
   const [routineMenuTarget, setRoutineMenuTarget] = useState<Routine | null>(null);
   const [moveRoutineTarget, setMoveRoutineTarget] = useState<Routine | null>(null);
 
-  const folders = useLiveQuery(
+  // Folders and routines stay undefined until IndexedDB answers, so the empty
+  // state never flashes on open.
+  const loadedFolders = useLiveQuery(
     async () => {
       if (!user) return [] as RoutineFolder[];
       const rows = await workoutsDb.routineFolders
@@ -101,10 +103,10 @@ export function WorkoutScreen() {
       return rows.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     },
     [user?.id],
-    [] as RoutineFolder[],
   );
+  const folders = useMemo(() => loadedFolders ?? [], [loadedFolders]);
 
-  const routines = useLiveQuery(
+  const loadedRoutines = useLiveQuery(
     async () => {
       if (!user) return [] as Routine[];
       const rows = await workoutsDb.routines
@@ -113,8 +115,9 @@ export function WorkoutScreen() {
       return rows.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     },
     [user?.id],
-    [] as Routine[],
   );
+  const routines = useMemo(() => loadedRoutines ?? [], [loadedRoutines]);
+  const loaded = loadedFolders !== undefined && loadedRoutines !== undefined;
 
   const exercises = useLiveQuery(
     () => workoutsDb.exercises.filter((ex) => ex.deletedAt === null).toArray(),
@@ -373,7 +376,7 @@ export function WorkoutScreen() {
       </div>
 
       {/* Empty state */}
-      {folders.length === 0 && ungroupedRoutines.length === 0 ? (
+      {!loaded ? null : folders.length === 0 && ungroupedRoutines.length === 0 ? (
         <InsetGroup>
           <InsetRow
             leading={

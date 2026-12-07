@@ -34,15 +34,17 @@ export function ExercisesScreen() {
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [detailExercise, setDetailExercise] = useState<Exercise | null>(null);
 
-  const allExercises = useLiveQuery(
+  // undefined until IndexedDB answers, so an empty state never flashes on open.
+  const loadedExercises = useLiveQuery(
     () =>
       workoutsDb.exercises
         .orderBy('name')
         .filter((ex) => ex.deletedAt === null)
         .toArray(),
     [],
-    [] as Exercise[],
   );
+  const loaded = loadedExercises !== undefined;
+  const allExercises = useMemo(() => loadedExercises ?? [], [loadedExercises]);
 
   const filteredExercises = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -238,10 +240,10 @@ export function ExercisesScreen() {
       </div>
 
       {/* Exercise list */}
-      {filteredExercises.length === 0 ? (
+      {!loaded ? null : filteredExercises.length === 0 ? (
         <div className="mx-4 mt-4 rounded-[12px] bg-grouped-cell px-6 py-8 text-center">
           <p className="text-headline text-label">
-            {allExercises.length === 0 ? 'Loading exercise library…' : 'No exercises found'}
+            No exercises found
           </p>
           <p className="mt-1 text-subhead text-label-secondary">
             {hasActiveFilters
