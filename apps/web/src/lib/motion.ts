@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Design system §4.6: present ~420ms on a spring curve; dismiss quickly on a
+ * Design system §4.6: present on a spring curve; dismiss quickly on a
  * decelerating curve. Keep in sync with --dismiss-ms / --dismiss-ease in globals.css.
  */
-export const PRESENT_MS = 420;
+export const PRESENT_MS = 380;
 export const DISMISS_MS = 380;
 export const DISMISS_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 export const SPRING_EASE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
