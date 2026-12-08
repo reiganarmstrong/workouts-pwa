@@ -84,7 +84,7 @@ const RAW_EXERCISES: SeedTuple[] = [
   ['shrug-barbell', 'Shrug (Barbell)', 'back', 'barbell', 'weight_reps'],
   ['shrug-dumbbell', 'Shrug (Dumbbell)', 'back', 'dumbbell', 'weight_reps'],
 
-  // Shoulders (18)
+  // Shoulders (21)
   ['overhead-press-barbell', 'Overhead Press (Barbell)', 'shoulders', 'barbell', 'weight_reps'],
   ['seated-overhead-press-barbell', 'Seated Overhead Press (Barbell)', 'shoulders', 'barbell', 'weight_reps'],
   ['push-press-barbell', 'Push Press (Barbell)', 'shoulders', 'barbell', 'weight_reps'],
@@ -99,6 +99,9 @@ const RAW_EXERCISES: SeedTuple[] = [
   ['front-raise-cable', 'Front Raise (Cable)', 'shoulders', 'cable', 'weight_reps'],
   ['rear-delt-fly-dumbbell', 'Reverse Fly (Dumbbell)', 'shoulders', 'dumbbell', 'weight_reps'],
   ['rear-delt-fly-machine', 'Reverse Fly (Machine)', 'shoulders', 'machine', 'weight_reps'],
+  ['rear-delt-fly-cable', 'Reverse Fly (Cable)', 'shoulders', 'cable', 'weight_reps'],
+  ['rear-delt-fly-cable-left', 'Reverse Fly - Left (Cable)', 'shoulders', 'cable', 'weight_reps'],
+  ['rear-delt-fly-cable-right', 'Reverse Fly - Right (Cable)', 'shoulders', 'cable', 'weight_reps'],
   ['face-pull-cable', 'Face Pull (Cable)', 'shoulders', 'cable', 'weight_reps'],
   ['upright-row-barbell', 'Upright Row (Barbell)', 'shoulders', 'barbell', 'weight_reps'],
   ['band-pull-apart', 'Band Pull Apart', 'shoulders', 'band', 'bodyweight'],
@@ -157,7 +160,7 @@ const RAW_EXERCISES: SeedTuple[] = [
   ['pallof-press-cable', 'Pallof Press (Cable)', 'core', 'cable', 'weight_reps'],
   ['russian-twist', 'Russian Twist', 'core', 'bodyweight', 'bodyweight'],
 
-  // Quadriceps (16)
+  // Quadriceps (18)
   ['squat-barbell', 'Squat (Barbell)', 'quadriceps', 'barbell', 'weight_reps'],
   ['front-squat-barbell', 'Front Squat (Barbell)', 'quadriceps', 'barbell', 'weight_reps'],
   ['box-squat-barbell', 'Box Squat (Barbell)', 'quadriceps', 'barbell', 'weight_reps'],
@@ -166,6 +169,8 @@ const RAW_EXERCISES: SeedTuple[] = [
   ['goblet-squat-dumbbell', 'Goblet Squat (Dumbbell)', 'quadriceps', 'dumbbell', 'weight_reps'],
   ['goblet-squat-kettlebell', 'Goblet Squat (Kettlebell)', 'quadriceps', 'kettlebell', 'weight_reps'],
   ['bulgarian-split-squat-dumbbell', 'Bulgarian Split Squat (Dumbbell)', 'quadriceps', 'dumbbell', 'weight_reps'],
+  ['bulgarian-split-squat-dumbbell-left', 'Bulgarian Split Squat - Left (Dumbbell)', 'quadriceps', 'dumbbell', 'weight_reps'],
+  ['bulgarian-split-squat-dumbbell-right', 'Bulgarian Split Squat - Right (Dumbbell)', 'quadriceps', 'dumbbell', 'weight_reps'],
   ['lunge-barbell', 'Lunge (Barbell)', 'quadriceps', 'barbell', 'weight_reps'],
   ['lunge-dumbbell', 'Lunge (Dumbbell)', 'quadriceps', 'dumbbell', 'weight_reps'],
   ['walking-lunge-dumbbell', 'Walking Lunge (Dumbbell)', 'quadriceps', 'dumbbell', 'weight_reps'],

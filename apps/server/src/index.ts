@@ -28,7 +28,7 @@ const staticDir = process.env.STATIC_DIR ?? defaultStaticDir;
 const conn = createDatabase(databaseUrl);
 
 await runMigrations(conn.db);
-await seedBuiltInExercises(conn.db);
+await seedBuiltInExercises(conn.db, new Date());
 
 const app = createApp({
   db: conn.db,

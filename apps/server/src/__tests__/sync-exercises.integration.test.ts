@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import type { Exercise } from '@workouts/shared';
+import { inArray } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { exercises } from '../db/schema.js';
 import { seedBuiltInExercises } from '../db/seed-exercises.js';
 import {
   bootstrapAdmin,
@@ -296,5 +298,42 @@ describe('Offline-First Sync Engine & Exercise Library HTTP + PostgreSQL integra
       'Alice Secret Movement',
     );
     expect(aliceList.exercises.find((e) => e.id === builtInExercise.id)?.deletedAt).toBeNull();
+  });
+
+  it('delivers newly added built-in exercises to already-synced clients on incremental pull', async () => {
+    const newSlugs = [
+      'rear-delt-fly-cable',
+      'rear-delt-fly-cable-left',
+      'rear-delt-fly-cable-right',
+      'bulgarian-split-squat-dumbbell-left',
+      'bulgarian-split-squat-dumbbell-right',
+    ];
+
+    // Simulate a database seeded before these built-in exercises were added
+    await ctx.db.delete(exercises).where(inArray(exercises.slug, newSlugs));
+
+    let currentTime = new Date('2026-01-10T12:00:00.000Z');
+    const app = createTestApp(ctx.db, { now: () => currentTime });
+    const alice = await bootstrapAdmin(app, 'alice');
+
+    const initialPull = await alice.client.sync();
+    expect(
+      initialPull.changes.exercises.some((e) => e.name === 'Bulgarian Split Squat (Dumbbell)'),
+    ).toBe(true);
+    expect(initialPull.changes.exercises.some((e) => e.name === 'Reverse Fly (Cable)')).toBe(false);
+
+    // Server restarts with new built-in exercises seeded at startup time
+    currentTime = new Date('2026-01-10T12:05:00.000Z');
+    await seedBuiltInExercises(ctx.db, currentTime);
+
+    currentTime = new Date('2026-01-10T12:06:00.000Z');
+    const deltaPull = await alice.client.sync([], initialPull.serverTime);
+    expect(deltaPull.changes.exercises.map((e) => e.name).sort()).toEqual([
+      'Bulgarian Split Squat - Left (Dumbbell)',
+      'Bulgarian Split Squat - Right (Dumbbell)',
+      'Reverse Fly (Cable)',
+      'Reverse Fly - Left (Cable)',
+      'Reverse Fly - Right (Cable)',
+    ]);
   });
 });
