@@ -29,7 +29,9 @@ test.describe('Offline-First Exercise Library E2E', () => {
     await expect(page.getByRole('button', { name: /^Bench Press \(Barbell\)/ })).toBeVisible();
 
     await page.getByLabel('Search exercises').fill('Bulgarian');
-    await expect(page.getByRole('button', { name: /Bulgarian Split Squat/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Bulgarian Split Squat \(Dumbbell\)/ }),
+    ).toBeVisible();
     await page.getByLabel('Clear search').click();
 
     // Go OFFLINE and create a custom exercise
