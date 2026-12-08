@@ -326,10 +326,13 @@
 /* Sheet present/dismiss motion (design system §4.6). Every dismissal shares one
    duration and curve (fast start, soft landing); keep in sync with lib/motion.ts. */
 :root {
-  /* Duration multiplier from Settings → Animation speed (lib/motion.ts). */
+  /* Duration multiplier & concrete durations from Settings → Animation speed (lib/motion.ts). */
   --motion-scale: 1;
-  --present-ms: calc(380ms * var(--motion-scale));
-  --dismiss-ms: calc(380ms * var(--motion-scale));
+  --present-ms: 380ms;
+  --dismiss-ms: 380ms;
+  --alert-present-ms: 260ms;
+  --alert-dismiss-ms: 200ms;
+  --accessory-present-ms: 320ms;
   --dismiss-ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -433,11 +436,11 @@
 }
 
 .alert-present {
-  animation: alert-present calc(260ms * var(--motion-scale)) cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: alert-present var(--alert-present-ms) cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
 .alert-dismiss {
-  animation: fade-out calc(200ms * var(--motion-scale)) ease-out forwards;
+  animation: fade-out var(--alert-dismiss-ms) ease-out forwards;
 }
 
 /* Floating bars above the tab bar (minimized workout, rest timer). */
@@ -453,7 +456,7 @@
 }
 
 .accessory-present {
-  animation: accessory-present calc(320ms * var(--motion-scale)) cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: accessory-present var(--accessory-present-ms) cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
 @keyframes accessory-dismiss {

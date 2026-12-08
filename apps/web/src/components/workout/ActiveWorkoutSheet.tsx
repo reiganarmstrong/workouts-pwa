@@ -33,7 +33,15 @@ import {
   Sun,
   Timer,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { playExitSnapshot, usePresence } from '@/lib/motion';
 import { PrBadge } from '@/components/history/PrBadge';
 import { ExercisePickerSheet } from '@/components/routines/ExercisePickerSheet';
@@ -151,6 +159,27 @@ export function ActiveWorkoutSheet() {
   const [restTimerTargetId, setRestTimerTargetId] = useState<string | null>(null);
   const [visibleNotesIds, setVisibleNotesIds] = useState<Record<string, boolean>>({});
   const [rawInputOverrides, setRawInputOverrides] = useState<Record<string, string>>({});
+  const justFocusedInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectAllInputProps = {
+    onFocus: (e: ReactFocusEvent<HTMLInputElement>) => {
+      const input = e.currentTarget;
+      justFocusedInputRef.current = input;
+      if (!input.value) return;
+      input.select();
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === input) {
+          input.setSelectionRange(0, input.value.length);
+        }
+      });
+    },
+    onMouseUp: (e: ReactMouseEvent<HTMLInputElement>) => {
+      if (justFocusedInputRef.current === e.currentTarget) {
+        justFocusedInputRef.current = null;
+        e.preventDefault();
+      }
+    },
+  };
 
   const [finishConfirmOpen, setFinishConfirmOpen] = useState(false);
   const [updateRoutineChecked, setUpdateRoutineChecked] = useState(true);
@@ -647,6 +676,7 @@ export function ActiveWorkoutSheet() {
               type="text"
               aria-label={`Notes for ${exercise?.name ?? 'exercise'}`}
               value={item.notes ?? ''}
+              {...selectAllInputProps}
               onChange={(e) => {
                 const value = e.target.value;
                 mutate((draft) => ({
@@ -801,6 +831,7 @@ export function ActiveWorkoutSheet() {
                             : ''
                         }
                         value={weightValue}
+                        {...selectAllInputProps}
                         onChange={(e) => {
                           const raw = e.target.value;
                           setRawInputOverrides((prev) => ({ ...prev, [weightKey]: raw }));
@@ -813,23 +844,28 @@ export function ActiveWorkoutSheet() {
                             return next;
                           });
                         }}
-                        className="h-[40px] w-full rounded-[8px] bg-fill-tertiary pl-1.5 pr-6 text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-tint"
+                        className={cn(
+                          'h-[40px] w-full rounded-[8px] bg-fill-tertiary text-center text-body font-semibold text-label tabular-nums placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-tint',
+                          isBarbell ? 'pl-1.5 pr-6' : 'px-1.5',
+                        )}
                       />
-                      <button
-                        type="button"
-                        aria-label={`Plate calculator for set ${setIndex + 1}`}
-                        onClick={() =>
-                          openPlateCalculator({
-                            weight: set.weight ?? prevSet?.weight ?? null,
-                            unit,
-                            exerciseName: exercise?.name ?? null,
-                            applyTo: { exerciseItemId: item.id, setId: set.id },
-                          })
-                        }
-                        className="absolute right-0.5 flex h-[36px] w-[24px] items-center justify-center rounded-[6px] text-label-tertiary active:bg-fill active:text-tint hover:text-tint cursor-pointer after:absolute after:-inset-y-1 after:-left-3 after:-right-2 after:content-['']"
-                      >
-                        <Disc3 className="h-3.5 w-3.5" />
-                      </button>
+                      {isBarbell ? (
+                        <button
+                          type="button"
+                          aria-label={`Plate calculator for set ${setIndex + 1}`}
+                          onClick={() =>
+                            openPlateCalculator({
+                              weight: set.weight ?? prevSet?.weight ?? null,
+                              unit,
+                              exerciseName: exercise?.name ?? null,
+                              applyTo: { exerciseItemId: item.id, setId: set.id },
+                            })
+                          }
+                          className="absolute right-0.5 flex h-[36px] w-[24px] items-center justify-center rounded-[6px] text-label-tertiary active:bg-fill active:text-tint hover:text-tint cursor-pointer after:absolute after:-inset-y-1 after:-left-3 after:-right-2 after:content-['']"
+                        >
+                          <Disc3 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
                     </div>
                     <input
                       type="text"
@@ -841,6 +877,7 @@ export function ActiveWorkoutSheet() {
                           : ''
                       }
                       value={repsValue}
+                      {...selectAllInputProps}
                       onChange={(e) => {
                         const raw = e.target.value;
                         setRawInputOverrides((prev) => ({ ...prev, [repsKey]: raw }));
@@ -867,6 +904,7 @@ export function ActiveWorkoutSheet() {
                         : '0:00'
                     }
                     value={durationValue}
+                    {...selectAllInputProps}
                     onChange={(e) => {
                       const raw = e.target.value;
                       setRawInputOverrides((prev) => ({ ...prev, [durationKey]: raw }));
@@ -895,6 +933,7 @@ export function ActiveWorkoutSheet() {
                           : ''
                       }
                       value={distanceValue}
+                      {...selectAllInputProps}
                       onChange={(e) => {
                         const raw = e.target.value;
                         setRawInputOverrides((prev) => ({ ...prev, [distanceKey]: raw }));
@@ -919,6 +958,7 @@ export function ActiveWorkoutSheet() {
                           : '0:00'
                       }
                       value={durationValue}
+                      {...selectAllInputProps}
                       onChange={(e) => {
                         const raw = e.target.value;
                         setRawInputOverrides((prev) => ({ ...prev, [durationKey]: raw }));
@@ -1119,6 +1159,7 @@ export function ActiveWorkoutSheet() {
               type="text"
               aria-label="Workout name"
               value={activeWorkout.name}
+              {...selectAllInputProps}
               onChange={(e) => {
                 const value = e.target.value;
                 mutate((draft) => ({ ...draft, name: value }));
@@ -1139,6 +1180,7 @@ export function ActiveWorkoutSheet() {
               type="text"
               aria-label="Workout notes"
               value={activeWorkout.notes ?? ''}
+              {...selectAllInputProps}
               onChange={(e) => {
                 const value = e.target.value;
                 mutate((draft) => ({ ...draft, notes: value || null }));

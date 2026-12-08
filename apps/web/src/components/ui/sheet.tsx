@@ -94,9 +94,30 @@ export function Sheet({
     if (!sheet || !scrim) return;
     if (closing) {
       drag.current = null;
-      sheet.style.transition = `transform ${motionMs(DISMISS_MS)}ms ${DISMISS_EASE}`;
+      const durationMs = motionMs(DISMISS_MS);
+      if (durationMs <= 0) {
+        sheet.style.transition = 'none';
+        sheet.style.transform = 'translateY(100%)';
+        scrim.style.transition = 'none';
+        scrim.style.opacity = '0';
+        return;
+      }
+      // If dismissed via button/backdrop (not drag), commit the current visual position
+      // before starting the exit transition so removing .sheet-present in the same frame
+      // doesn't cause WebKit/Blink to skip the transition.
+      if (!sheet.style.transform) {
+        const currentTransform = window.getComputedStyle(sheet).transform;
+        sheet.style.transition = 'none';
+        sheet.style.transform =
+          currentTransform && currentTransform !== 'none' ? currentTransform : 'translateY(0)';
+        const currentOpacity = window.getComputedStyle(scrim).opacity;
+        scrim.style.transition = 'none';
+        scrim.style.opacity = currentOpacity || '1';
+        void sheet.offsetHeight;
+      }
+      sheet.style.transition = `transform ${durationMs}ms ${DISMISS_EASE}`;
       sheet.style.transform = 'translateY(100%)';
-      scrim.style.transition = `opacity ${motionMs(DISMISS_MS)}ms ${DISMISS_EASE}`;
+      scrim.style.transition = `opacity ${durationMs}ms ${DISMISS_EASE}`;
       scrim.style.opacity = '0';
     } else {
       // Opened (or reopened mid-dismiss): let the present animation run from scratch.

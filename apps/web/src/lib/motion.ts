@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react';
  */
 export const PRESENT_MS = 380;
 export const DISMISS_MS = 380;
+export const ALERT_PRESENT_MS = 260;
+export const ALERT_DISMISS_MS = 200;
+export const ACCESSORY_PRESENT_MS = 320;
 export const DISMISS_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 export const SPRING_EASE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
 
@@ -33,8 +36,16 @@ let animationSpeed: AnimationSpeed = typeof window === 'undefined' ? 1 : readSto
 
 function applyAnimationSpeed() {
   if (typeof document === 'undefined') return;
+  const root = document.documentElement.style;
   const scale = animationSpeed === 0 ? 0 : 1 / animationSpeed;
-  document.documentElement.style.setProperty('--motion-scale', String(scale));
+  root.setProperty('--motion-scale', String(scale));
+  // Write concrete ms values directly so WebKit/Safari doesn't drop animations
+  // using calc(<time> * var(--motion-scale)) when speed changes at runtime.
+  root.setProperty('--present-ms', `${motionMs(PRESENT_MS)}ms`);
+  root.setProperty('--dismiss-ms', `${motionMs(DISMISS_MS)}ms`);
+  root.setProperty('--alert-present-ms', `${motionMs(ALERT_PRESENT_MS)}ms`);
+  root.setProperty('--alert-dismiss-ms', `${motionMs(ALERT_DISMISS_MS)}ms`);
+  root.setProperty('--accessory-present-ms', `${motionMs(ACCESSORY_PRESENT_MS)}ms`);
 }
 applyAnimationSpeed();
 
