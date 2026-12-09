@@ -6,6 +6,7 @@ import type {
   WorkoutExercise,
   WorkoutSet,
 } from '@workouts/shared';
+import { normalizeSupersets } from '@workouts/shared';
 import { workoutsDb } from '@/db/workouts-db';
 import { commitLocalWrite, nextTimestamp, stageDelete, stageUpsert } from './outbox';
 
@@ -31,23 +32,6 @@ export function createEmptyWorkoutSet(overrides?: Partial<WorkoutSet>): WorkoutS
     completedAt: null,
     ...overrides,
   };
-}
-
-export function cleanupOrphanWorkoutSupersets(items: WorkoutExercise[]): WorkoutExercise[] {
-  const counts = new Map<string, number>();
-  for (const item of items) {
-    if (item.supersetGroupId) {
-      counts.set(item.supersetGroupId, (counts.get(item.supersetGroupId) ?? 0) + 1);
-    }
-  }
-  return items.map((item, idx) => ({
-    ...item,
-    sortOrder: idx,
-    supersetGroupId:
-      item.supersetGroupId && (counts.get(item.supersetGroupId) ?? 0) >= 2
-        ? item.supersetGroupId
-        : null,
-  }));
 }
 
 export async function getActiveWorkout(userId: string): Promise<ActiveWorkoutDraft | null> {
@@ -241,7 +225,7 @@ export async function finishActiveWorkout(
     Math.round(((Number.isFinite(completedMs) ? completedMs : Date.now()) - (Number.isFinite(startedMs) ? startedMs : Date.now())) / 1000),
   );
 
-  const normalizedExercises: WorkoutExercise[] = cleanupOrphanWorkoutSupersets(draft.exercises).map(
+  const normalizedExercises: WorkoutExercise[] = normalizeSupersets(draft.exercises).map(
     (ex, idx) => ({
       ...ex,
       sortOrder: idx,
@@ -322,7 +306,7 @@ export async function updateCompletedWorkout(workout: Workout): Promise<Workout>
     throw new Error('Workout name is required');
   }
 
-  const normalizedExercises: WorkoutExercise[] = cleanupOrphanWorkoutSupersets(
+  const normalizedExercises: WorkoutExercise[] = normalizeSupersets(
     workout.exercises,
   ).map((ex, idx) => ({
     ...ex,

@@ -9,8 +9,14 @@ import {
   type RoutineTargetSet,
   type SetType,
   type WeightUnit,
+  canMoveExercise,
+  groupExercisesForDisplay,
+  moveExercise,
+  normalizeSupersets,
   parseIntInput,
   parseNumberInput,
+  supersetWithNext,
+  ungroupFromSuperset,
 } from '@workouts/shared';
 import { ArrowDown, ArrowUp, Link2, Plus, Timer, Trash2, Unlink2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -59,49 +65,6 @@ function createEmptySet(overrides?: Partial<RoutineTargetSet>): RoutineTargetSet
   };
 }
 
-function cleanupOrphanSupersets(items: RoutineExercise[]): RoutineExercise[] {
-  const counts = new Map<string, number>();
-  for (const item of items) {
-    if (item.supersetGroupId) {
-      counts.set(item.supersetGroupId, (counts.get(item.supersetGroupId) ?? 0) + 1);
-    }
-  }
-  return items.map((item, idx) => ({
-    ...item,
-    sortOrder: idx,
-    supersetGroupId:
-      item.supersetGroupId && (counts.get(item.supersetGroupId) ?? 0) >= 2
-        ? item.supersetGroupId
-        : null,
-  }));
-}
-
-interface ExerciseDisplayGroup {
-  supersetGroupId: string | null;
-  items: Array<{ item: RoutineExercise; index: number }>;
-}
-
-function groupExercisesForDisplay(items: RoutineExercise[]): ExerciseDisplayGroup[] {
-  const groups: ExerciseDisplayGroup[] = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
-    const prevGroup = groups[groups.length - 1];
-    if (
-      item.supersetGroupId !== null &&
-      prevGroup &&
-      prevGroup.supersetGroupId === item.supersetGroupId
-    ) {
-      prevGroup.items.push({ item, index: i });
-    } else {
-      groups.push({
-        supersetGroupId: item.supersetGroupId,
-        items: [{ item, index: i }],
-      });
-    }
-  }
-  return groups;
-}
-
 export function RoutineEditorSheet({
   open,
   onClose,
@@ -133,11 +96,12 @@ export function RoutineEditorSheet({
       setFolderId(routine.folderId);
       setNotes(routine.notes ?? '');
       setItems(
-        routine.exercises.map((ex, idx) => ({
-          ...ex,
-          sortOrder: idx,
-          targetSets: ex.targetSets.map((s) => ({ ...s })),
-        })),
+        normalizeSupersets(
+          routine.exercises.map((ex) => ({
+            ...ex,
+            targetSets: ex.targetSets.map((s) => ({ ...s })),
+          })),
+        ),
       );
     } else {
       setName('');
@@ -171,40 +135,19 @@ export function RoutineEditorSheet({
   };
 
   const handleRemoveExercise = (itemId: string) => {
-    setItems((prev) => cleanupOrphanSupersets(prev.filter((it) => it.id !== itemId)));
+    setItems((prev) => normalizeSupersets(prev.filter((it) => it.id !== itemId)));
   };
 
   const handleMoveExercise = (index: number, direction: 'up' | 'down') => {
-    const swapIndex = direction === 'up' ? index - 1 : index + 1;
-    setItems((prev) => {
-      if (swapIndex < 0 || swapIndex >= prev.length) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(index, 1);
-      if (!moved) return prev;
-      next.splice(swapIndex, 0, moved);
-      return next.map((it, idx) => ({ ...it, sortOrder: idx }));
-    });
+    setItems((prev) => moveExercise(prev, index, direction));
   };
 
   const handleSupersetWithNext = (index: number) => {
-    setItems((prev) => {
-      const current = prev[index];
-      const nextItem = prev[index + 1];
-      if (!current || !nextItem) return prev;
-
-      const groupId = current.supersetGroupId ?? nextItem.supersetGroupId ?? crypto.randomUUID();
-      return prev.map((it, idx) =>
-        idx === index || idx === index + 1 ? { ...it, supersetGroupId: groupId } : it,
-      );
-    });
+    setItems((prev) => supersetWithNext(prev, index));
   };
 
   const handleUngroupSuperset = (itemId: string) => {
-    setItems((prev) =>
-      cleanupOrphanSupersets(
-        prev.map((it) => (it.id === itemId ? { ...it, supersetGroupId: null } : it)),
-      ),
-    );
+    setItems((prev) => ungroupFromSuperset(prev, itemId));
   };
 
   const updateExerciseItem = (itemId: string, updater: (item: RoutineExercise) => RoutineExercise) => {
@@ -263,7 +206,7 @@ export function RoutineEditorSheet({
         folderId,
         name: trimmed,
         notes: notes.trim() ? notes.trim() : null,
-        exercises: cleanupOrphanSupersets(items),
+        exercises: normalizeSupersets(items),
       };
 
       if (routine) {
@@ -428,7 +371,7 @@ export function RoutineEditorSheet({
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
-                                  disabled={index === 0}
+                                  disabled={!canMoveExercise(items, index, 'up')}
                                   onClick={() => handleMoveExercise(index, 'up')}
                                   aria-label={`Move ${exerciseName} up`}
                                   className="flex h-9 w-9 items-center justify-center rounded-[8px] text-label-secondary active:bg-fill disabled:opacity-30 cursor-pointer"
@@ -437,7 +380,7 @@ export function RoutineEditorSheet({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={!hasNext}
+                                  disabled={!canMoveExercise(items, index, 'down')}
                                   onClick={() => handleMoveExercise(index, 'down')}
                                   aria-label={`Move ${exerciseName} down`}
                                   className="flex h-9 w-9 items-center justify-center rounded-[8px] text-label-secondary active:bg-fill disabled:opacity-30 cursor-pointer"

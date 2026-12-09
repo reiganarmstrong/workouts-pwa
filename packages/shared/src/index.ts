@@ -9,6 +9,7 @@ export * from './preferences.js';
 export * from './routine.js';
 export * from './set-format.js';
 export * from './strong-csv.js';
+export * from './superset-order.js';
 export * from './sync.js';
 export * from './timer.js';
 export * from './workout.js';

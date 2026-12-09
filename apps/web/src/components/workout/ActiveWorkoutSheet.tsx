@@ -17,8 +17,14 @@ import {
   formatSet,
   formatWeight,
   parseDurationInput,
+  canMoveExercise,
+  groupExercisesForDisplay,
+  moveExercise,
+  normalizeSupersets,
   parseIntInput,
   parseNumberInput,
+  supersetWithNext,
+  ungroupFromSuperset,
 } from '@workouts/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -56,7 +62,6 @@ import { useWeightUnits } from '@/lib/units';
 import { setTypeBadge } from '@/lib/set-type-badge';
 import { useUserPreferences } from '@/sync/preferences-repo';
 import {
-  cleanupOrphanWorkoutSupersets,
   createEmptyWorkoutSet,
   discardActiveWorkout,
   finishActiveWorkout,
@@ -92,32 +97,6 @@ const REST_TIMER_OPTIONS: Array<{ label: string; seconds: number | null }> = [
 ];
 
 const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
-
-interface ExerciseDisplayGroup {
-  supersetGroupId: string | null;
-  items: Array<{ item: WorkoutExercise; index: number }>;
-}
-
-function groupExercisesForDisplay(items: WorkoutExercise[]): ExerciseDisplayGroup[] {
-  const groups: ExerciseDisplayGroup[] = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
-    const prevGroup = groups[groups.length - 1];
-    if (
-      item.supersetGroupId !== null &&
-      prevGroup &&
-      prevGroup.supersetGroupId === item.supersetGroupId
-    ) {
-      prevGroup.items.push({ item, index: i });
-    } else {
-      groups.push({
-        supersetGroupId: item.supersetGroupId,
-        items: [{ item, index: i }],
-      });
-    }
-  }
-  return groups;
-}
 
 export function ActiveWorkoutSheet() {
   const { user } = useAuth();
@@ -331,47 +310,23 @@ export function ActiveWorkoutSheet() {
   const handleRemoveExercise = (itemId: string) => {
     mutate((draft) => ({
       ...draft,
-      exercises: cleanupOrphanWorkoutSupersets(draft.exercises.filter((it) => it.id !== itemId)),
+      exercises: normalizeSupersets(draft.exercises.filter((it) => it.id !== itemId)),
     }));
   };
 
   const handleMoveExercise = (index: number, direction: 'up' | 'down') => {
-    const swapIndex = direction === 'up' ? index - 1 : index + 1;
     mutate((draft) => {
-      if (swapIndex < 0 || swapIndex >= draft.exercises.length) return draft;
-      const next = [...draft.exercises];
-      const [moved] = next.splice(index, 1);
-      if (!moved) return draft;
-      next.splice(swapIndex, 0, moved);
-      return {
-        ...draft,
-        exercises: next.map((it, idx) => ({ ...it, sortOrder: idx })),
-      };
+      const exercises = moveExercise(draft.exercises, index, direction);
+      return exercises === draft.exercises ? draft : { ...draft, exercises };
     });
   };
 
   const handleSupersetWithNext = (index: number) => {
-    mutate((draft) => {
-      const current = draft.exercises[index];
-      const nextItem = draft.exercises[index + 1];
-      if (!current || !nextItem) return draft;
-      const groupId = current.supersetGroupId ?? nextItem.supersetGroupId ?? crypto.randomUUID();
-      return {
-        ...draft,
-        exercises: draft.exercises.map((it, idx) =>
-          idx === index || idx === index + 1 ? { ...it, supersetGroupId: groupId } : it,
-        ),
-      };
-    });
+    mutate((draft) => ({ ...draft, exercises: supersetWithNext(draft.exercises, index) }));
   };
 
   const handleUngroupSuperset = (itemId: string) => {
-    mutate((draft) => ({
-      ...draft,
-      exercises: cleanupOrphanWorkoutSupersets(
-        draft.exercises.map((it) => (it.id === itemId ? { ...it, supersetGroupId: null } : it)),
-      ),
-    }));
+    mutate((draft) => ({ ...draft, exercises: ungroupFromSuperset(draft.exercises, itemId) }));
   };
 
   const handleAddSet = (itemId: string) => {
@@ -562,12 +517,12 @@ export function ActiveWorkoutSheet() {
           },
           {
             label: 'Move up',
-            disabled: index <= 0,
+            disabled: !canMoveExercise(activeWorkout.exercises, index, 'up'),
             onSelect: () => handleMoveExercise(index, 'up'),
           },
           {
             label: 'Move down',
-            disabled: !hasNext,
+            disabled: !canMoveExercise(activeWorkout.exercises, index, 'down'),
             onSelect: () => handleMoveExercise(index, 'down'),
           },
           inSuperset
