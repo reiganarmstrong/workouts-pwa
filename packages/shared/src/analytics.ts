@@ -273,6 +273,109 @@ function beats(
   return LOWER_IS_BETTER.has(type) ? a < b : a > b;
 }
 
+const SET_PR_ORDER: readonly PersonalRecordType[] = [
+  'heaviest_weight',
+  'best_1rm',
+  'best_set_volume',
+  'least_assistance',
+];
+
+/**
+ * The PRs one session sets against `allTimeBests` (the bests from every earlier session).
+ * Within the session only the single best set per PR kind can win, so a lighter set done
+ * after a heavier one never counts. Session volume PRs have `setId: null`.
+ */
+function sessionPersonalRecords(
+  workout: Pick<Workout, 'id' | 'exercises'>,
+  achievedAt: string,
+  allTimeBests: Record<string, ExerciseAllTimeBests>,
+  options?: AnalyticsUnitOptions,
+): PersonalRecord[] {
+  // Group working sets by exerciseId within this workout (handles an exercise appearing twice)
+  const sessionBuckets = new Map<
+    string,
+    {
+      unit: WeightUnit;
+      bestByType: Map<PersonalRecordType, Candidate & { set: WorkoutSet }>;
+      sessionVolCanonicalKg: number;
+      sessionVolDisplay: number;
+    }
+  >();
+
+  for (const workoutExercise of workout.exercises) {
+    const { exerciseId } = workoutExercise;
+    const unit = resolveExerciseUnit(exerciseId, workoutExercise.unitOverride, options);
+    const trackingType = trackingTypeOf(exerciseId, options);
+
+    let bucket = sessionBuckets.get(exerciseId);
+    if (!bucket) {
+      bucket = { unit, bestByType: new Map(), sessionVolCanonicalKg: 0, sessionVolDisplay: 0 };
+      sessionBuckets.set(exerciseId, bucket);
+    }
+
+    for (const set of workoutExercise.sets) {
+      for (const candidate of setCandidates(set, unit, trackingType)) {
+        const current = bucket.bestByType.get(candidate.type);
+        const better = !current
+          ? true
+          : LOWER_IS_BETTER.has(candidate.type)
+            ? candidate.canonicalKg < current.canonicalKg
+            : candidate.canonicalKg > current.canonicalKg;
+        if (better) bucket.bestByType.set(candidate.type, { ...candidate, set });
+        if (candidate.type === 'best_set_volume') {
+          bucket.sessionVolCanonicalKg += candidate.canonicalKg;
+          bucket.sessionVolDisplay += convertWeight(candidate.value, unit, bucket.unit);
+        }
+      }
+    }
+  }
+
+  const records: PersonalRecord[] = [];
+  for (const [exerciseId, bucket] of sessionBuckets.entries()) {
+    const priorBests = allTimeBests[exerciseId];
+
+    for (const type of SET_PR_ORDER) {
+      const best = bucket.bestByType.get(type);
+      if (!best || !beats(type, best, priorBests?.[type])) continue;
+      records.push({
+        type,
+        workoutId: workout.id,
+        exerciseId,
+        setId: best.set.id,
+        value: best.value,
+        canonicalKgValue: best.canonicalKg,
+        unit: best.unit,
+        weight: best.set.weight,
+        reps: best.set.reps,
+        achievedAt,
+      });
+    }
+
+    if (bucket.sessionVolCanonicalKg > 0) {
+      const session = {
+        value: bucket.sessionVolDisplay,
+        canonicalKg: bucket.sessionVolCanonicalKg,
+        unit: bucket.unit,
+      };
+      if (beats('best_session_volume', session, priorBests?.best_session_volume)) {
+        records.push({
+          type: 'best_session_volume',
+          workoutId: workout.id,
+          exerciseId,
+          setId: null,
+          value: session.value,
+          canonicalKgValue: session.canonicalKg,
+          unit: session.unit,
+          weight: null,
+          reps: null,
+          achievedAt,
+        });
+      }
+    }
+  }
+  return records;
+}
+
 /**
  * Computes chronological personal records across a user's completed workouts.
  * Strictly excludes warmup (`W`) sets, uncompleted sets, and soft-deleted workouts.
@@ -284,113 +387,26 @@ export function detectPersonalRecords(
   workouts: Workout[],
   options?: AnalyticsUnitOptions,
 ): PersonalRecordSummary {
-  const ordered = sortWorkoutsChronologically(workouts);
-
   const records: PersonalRecord[] = [];
   const byWorkoutId: Record<string, PersonalRecord[]> = {};
   const byExerciseId: Record<string, PersonalRecord[]> = {};
   const bySetId: Record<string, PersonalRecord[]> = {};
   const allTimeBestByExerciseId: Record<string, ExerciseAllTimeBests> = {};
 
-  const recordPR = (pr: PersonalRecord) => {
-    records.push(pr);
-    (byWorkoutId[pr.workoutId] ??= []).push(pr);
-    (byExerciseId[pr.exerciseId] ??= []).push(pr);
-    if (pr.setId) {
-      (bySetId[pr.setId] ??= []).push(pr);
-    }
-    const bests = (allTimeBestByExerciseId[pr.exerciseId] ??= {});
-    bests[pr.type] = pr;
-  };
-
-  const SET_PR_ORDER: readonly PersonalRecordType[] = [
-    'heaviest_weight',
-    'best_1rm',
-    'best_set_volume',
-    'least_assistance',
-  ];
-
-  for (const workout of ordered) {
-    // Group working sets by exerciseId within this workout (handles an exercise appearing twice)
-    const sessionBuckets = new Map<
-      string,
-      {
-        unit: WeightUnit;
-        bestByType: Map<PersonalRecordType, Candidate & { set: WorkoutSet }>;
-        sessionVolCanonicalKg: number;
-        sessionVolDisplay: number;
+  for (const workout of sortWorkoutsChronologically(workouts)) {
+    for (const pr of sessionPersonalRecords(
+      workout,
+      workout.completedAt,
+      allTimeBestByExerciseId,
+      options,
+    )) {
+      records.push(pr);
+      (byWorkoutId[pr.workoutId] ??= []).push(pr);
+      (byExerciseId[pr.exerciseId] ??= []).push(pr);
+      if (pr.setId) {
+        (bySetId[pr.setId] ??= []).push(pr);
       }
-    >();
-
-    for (const workoutExercise of workout.exercises) {
-      const { exerciseId } = workoutExercise;
-      const unit = resolveExerciseUnit(exerciseId, workoutExercise.unitOverride, options);
-      const trackingType = trackingTypeOf(exerciseId, options);
-
-      let bucket = sessionBuckets.get(exerciseId);
-      if (!bucket) {
-        bucket = { unit, bestByType: new Map(), sessionVolCanonicalKg: 0, sessionVolDisplay: 0 };
-        sessionBuckets.set(exerciseId, bucket);
-      }
-
-      for (const set of workoutExercise.sets) {
-        for (const candidate of setCandidates(set, unit, trackingType)) {
-          const current = bucket.bestByType.get(candidate.type);
-          const better = !current
-            ? true
-            : LOWER_IS_BETTER.has(candidate.type)
-              ? candidate.canonicalKg < current.canonicalKg
-              : candidate.canonicalKg > current.canonicalKg;
-          if (better) bucket.bestByType.set(candidate.type, { ...candidate, set });
-          if (candidate.type === 'best_set_volume') {
-            bucket.sessionVolCanonicalKg += candidate.canonicalKg;
-            bucket.sessionVolDisplay += convertWeight(candidate.value, unit, bucket.unit);
-          }
-        }
-      }
-    }
-
-    for (const [exerciseId, bucket] of sessionBuckets.entries()) {
-      const priorBests = allTimeBestByExerciseId[exerciseId];
-
-      for (const type of SET_PR_ORDER) {
-        const best = bucket.bestByType.get(type);
-        if (!best || !beats(type, best, priorBests?.[type])) continue;
-        recordPR({
-          type,
-          workoutId: workout.id,
-          exerciseId,
-          setId: best.set.id,
-          value: best.value,
-          canonicalKgValue: best.canonicalKg,
-          unit: best.unit,
-          weight: best.set.weight,
-          reps: best.set.reps,
-          achievedAt: workout.completedAt,
-        });
-      }
-
-      if (bucket.sessionVolCanonicalKg > 0) {
-        const session = {
-          value: bucket.sessionVolDisplay,
-          canonicalKg: bucket.sessionVolCanonicalKg,
-          unit: bucket.unit,
-        };
-        if (beats('best_session_volume', session, priorBests?.best_session_volume)) {
-          recordPR({
-            type: 'best_session_volume',
-            workoutId: workout.id,
-            exerciseId,
-            setId: null,
-            value: session.value,
-            canonicalKgValue: session.canonicalKg,
-            unit: session.unit,
-            weight: null,
-            reps: null,
-            achievedAt: workout.completedAt,
-          });
-        }
-      }
+      (allTimeBestByExerciseId[pr.exerciseId] ??= {})[pr.type] = pr;
     }
   }
 
@@ -403,30 +419,32 @@ export function detectPersonalRecords(
   };
 }
 
-export interface LiveSetPROptions extends AnalyticsUnitOptions {
-  setUnit?: WeightUnit;
+export interface ActiveWorkoutPROptions extends AnalyticsUnitOptions {
+  /** Precomputed `detectPersonalRecords(priorWorkouts, options)`, to avoid recomputing history. */
   priorSummary?: PersonalRecordSummary;
 }
 
 /**
- * Checks whether a single completed working set in an active workout beats the
- * user's historical all-time bests for `exerciseId` across `priorWorkouts`.
+ * Live PR badges for an in-progress workout, keyed by set id. Uses the same rules as
+ * `detectPersonalRecords` with the active workout treated as the newest session, so each PR
+ * kind goes to the session's single best set (and moves if a later set beats it).
  */
-export function detectLiveSetPRs(
-  exerciseId: string,
-  set: WorkoutSet,
+export function detectActiveWorkoutPRs(
+  activeWorkout: Pick<Workout, 'id' | 'exercises'>,
   priorWorkouts: Workout[],
-  options?: LiveSetPROptions,
-): PersonalRecordType[] {
-  const unit = options?.setUnit ?? resolveExerciseUnit(exerciseId, null, options);
-  const candidates = setCandidates(set, unit, trackingTypeOf(exerciseId, options));
-  if (candidates.length === 0) return [];
-
+  options?: ActiveWorkoutPROptions,
+): Record<string, PersonalRecordType[]> {
   const summary = options?.priorSummary ?? detectPersonalRecords(priorWorkouts, options);
-  const priorBests = summary.allTimeBestByExerciseId[exerciseId];
-  return candidates
-    .filter((candidate) => beats(candidate.type, candidate, priorBests?.[candidate.type]))
-    .map((candidate) => candidate.type);
+  const bySetId: Record<string, PersonalRecordType[]> = {};
+  for (const pr of sessionPersonalRecords(
+    activeWorkout,
+    '',
+    summary.allTimeBestByExerciseId,
+    options,
+  )) {
+    if (pr.setId) (bySetId[pr.setId] ??= []).push(pr.type);
+  }
+  return bySetId;
 }
 
 export interface ExerciseProgressPoint {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildExerciseProgressSeries,
   computeWorkoutStats,
-  detectLiveSetPRs,
+  detectActiveWorkoutPRs,
   detectPersonalRecords,
   estimateOneRepMax,
   estimateOneRepMaxBrzycki,
@@ -235,7 +235,19 @@ describe('detectPersonalRecords', () => {
   });
 });
 
-describe('detectLiveSetPRs', () => {
+/** Live PR types for one completed set done as the only set of an active workout. */
+function livePRsForSet(
+  exerciseId: string,
+  set: WorkoutSet,
+  prior: Workout[],
+  options?: Parameters<typeof detectActiveWorkoutPRs>[2],
+  exerciseOverrides: Partial<WorkoutExercise> = {},
+) {
+  const active = makeWorkout([makeExercise(exerciseId, [set], exerciseOverrides)]);
+  return detectActiveWorkoutPRs(active, prior, options)[set.id] ?? [];
+}
+
+describe('detectActiveWorkoutPRs', () => {
   const squatId = '33333333-3333-4333-8333-333333333333';
 
   it('flags live PRs when a completed working set beats prior workouts and ignores warmups, uncompleted sets, and ties', () => {
@@ -247,36 +259,28 @@ describe('detectLiveSetPRs', () => {
 
     // Warmup set heavier than prior -> []
     expect(
-      detectLiveSetPRs(
-        squatId,
-        makeSet({ setType: 'warmup', weight: 315, reps: 5, isCompleted: true }),
-        prior,
-      ),
+      livePRsForSet(squatId, makeSet({ setType: 'warmup', weight: 315, reps: 5 }), prior),
     ).toEqual([]);
 
     // Uncompleted set heavier than prior -> []
     expect(
-      detectLiveSetPRs(
-        squatId,
-        makeSet({ weight: 315, reps: 5, isCompleted: false }),
-        prior,
-      ),
+      livePRsForSet(squatId, makeSet({ weight: 315, reps: 5, isCompleted: false }), prior),
     ).toEqual([]);
 
     // Exact tie -> []
-    expect(
-      detectLiveSetPRs(squatId, makeSet({ weight: 225, reps: 5, isCompleted: true }), prior),
-    ).toEqual([]);
+    expect(livePRsForSet(squatId, makeSet({ weight: 225, reps: 5 }), prior)).toEqual([]);
 
     // Heavier single (245 x 1): beats heaviest_weight (245 > 225), not 1RM (245 < 262.5), not set vol (245 < 1125)
-    expect(
-      detectLiveSetPRs(squatId, makeSet({ weight: 245, reps: 1, isCompleted: true }), prior),
-    ).toEqual(['heaviest_weight']);
+    expect(livePRsForSet(squatId, makeSet({ weight: 245, reps: 1 }), prior)).toEqual([
+      'heaviest_weight',
+    ]);
 
     // New 5RM (235 x 5): beats all 3 set-level PR types
-    expect(
-      detectLiveSetPRs(squatId, makeSet({ weight: 235, reps: 5, isCompleted: true }), prior).sort(),
-    ).toEqual(['best_1rm', 'best_set_volume', 'heaviest_weight']);
+    expect(livePRsForSet(squatId, makeSet({ weight: 235, reps: 5 }), prior).sort()).toEqual([
+      'best_1rm',
+      'best_set_volume',
+      'heaviest_weight',
+    ]);
   });
 
   it('respects unit consistency when comparing a live set in kg against prior workouts in lb', () => {
@@ -286,22 +290,48 @@ describe('detectLiveSetPRs', () => {
         completedAt: '2026-10-01T10:00:00.000Z',
       }),
     ];
+    const kg = { unitOverride: 'kg' as const };
 
     // Live set: 100 kg x 5 (~220.46 lb) -> NOT a PR
     expect(
-      detectLiveSetPRs(squatId, makeSet({ weight: 100, reps: 5, isCompleted: true }), prior, {
-        setUnit: 'kg',
-        defaultUnit: 'lb',
-      }),
+      livePRsForSet(squatId, makeSet({ weight: 100, reps: 5 }), prior, { defaultUnit: 'lb' }, kg),
     ).toEqual([]);
 
     // Live set: 105 kg x 5 (~231.49 lb) -> PR!
     expect(
-      detectLiveSetPRs(squatId, makeSet({ weight: 105, reps: 5, isCompleted: true }), prior, {
-        setUnit: 'kg',
-        defaultUnit: 'lb',
-      }).sort(),
+      livePRsForSet(squatId, makeSet({ weight: 105, reps: 5 }), prior, { defaultUnit: 'lb' }, kg).sort(),
     ).toEqual(['best_1rm', 'best_set_volume', 'heaviest_weight']);
+  });
+
+  it('only badges the best set of the session, not every set that beats history', () => {
+    // First time doing the exercise: warmups, then 20 x 11 and a lighter 10 x 3 back-off set.
+    const top = makeSet({ weight: 20, reps: 11 });
+    const backOff = makeSet({ weight: 10, reps: 3 });
+    const active = makeWorkout([
+      makeExercise(squatId, [
+        makeSet({ setType: 'warmup', weight: 10, reps: 2 }),
+        makeSet({ setType: 'warmup', weight: 20, reps: 1 }),
+        top,
+        backOff,
+      ]),
+    ]);
+
+    const live = detectActiveWorkoutPRs(active, []);
+    expect(live[top.id]?.sort()).toEqual(['best_1rm', 'best_set_volume', 'heaviest_weight']);
+    expect(live[backOff.id]).toBeUndefined();
+    expect(Object.keys(live)).toEqual([top.id]);
+  });
+
+  it('moves a badge to a later set that beats an earlier one in the same session', () => {
+    const first = makeSet({ weight: 100, reps: 5 });
+    const heavier = makeSet({ weight: 110, reps: 3 });
+    const live = detectActiveWorkoutPRs(
+      makeWorkout([makeExercise(squatId, [first, heavier])]),
+      [],
+    );
+    // 100x5: 1RM 116.7, volume 500. 110x3: 1RM 121, volume 330.
+    expect(live[first.id]).toEqual(['best_set_volume']);
+    expect(live[heavier.id]?.sort()).toEqual(['best_1rm', 'heaviest_weight']);
   });
 });
 
@@ -432,10 +462,10 @@ describe('detectPersonalRecords by tracking type', () => {
       defaultUnit: 'lb' as const,
       exerciseTrackingTypes: { [PULLUP]: 'assisted_bodyweight' as const },
     };
-    expect(detectLiveSetPRs(PULLUP, makeSet({ weight: 0, reps: 5 }), prior, options)).toEqual([
+    expect(livePRsForSet(PULLUP, makeSet({ weight: 0, reps: 5 }), prior, options)).toEqual([
       'least_assistance',
     ]);
-    expect(detectLiveSetPRs(PULLUP, makeSet({ weight: 40, reps: 15 }), prior, options)).toEqual([]);
+    expect(livePRsForSet(PULLUP, makeSet({ weight: 40, reps: 15 }), prior, options)).toEqual([]);
   });
 
   it('only awards heaviest weight for loaded duration and distance exercises', () => {

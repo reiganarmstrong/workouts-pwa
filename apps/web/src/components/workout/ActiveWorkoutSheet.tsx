@@ -2,7 +2,7 @@ import {
   formatTimer,
   PERSONAL_RECORD_LABELS,
   SET_TYPE_LABELS,
-  detectLiveSetPRs,
+  detectActiveWorkoutPRs,
   detectPersonalRecords,
   type ActiveWorkoutDraft,
   type Exercise,
@@ -256,6 +256,17 @@ export function ActiveWorkoutSheet() {
   const routineChanged = useMemo(
     () => (activeWorkout ? hasRoutineStructureChanged(activeWorkout, sourceRoutine) : false),
     [activeWorkout, sourceRoutine],
+  );
+
+  const livePRsBySetId = useMemo(
+    () =>
+      activeWorkout
+        ? detectActiveWorkoutPRs(activeWorkout, priorWorkouts, {
+            ...analyticsOptions,
+            priorSummary: priorPRSummary,
+          })
+        : {},
+    [activeWorkout, priorWorkouts, analyticsOptions, priorPRSummary],
   );
 
   if (!user || !activeWorkout || !isExpanded) {
@@ -712,27 +723,10 @@ export function ActiveWorkoutSheet() {
               rawInputOverrides[distanceKey] ??
               (set.distance !== null ? formatWeight(set.distance, { style: 'plain' }) : '');
 
-            const livePRs = set.isCompleted
-              ? detectLiveSetPRs(item.exerciseId, set, priorWorkouts, {
-                  ...analyticsOptions,
-                  setUnit: unit,
-                  priorSummary: priorPRSummary,
-                })
-              : [];
+            const livePRs = livePRsBySetId[set.id] ?? [];
 
             return (
               <div key={set.id}>
-                {livePRs.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-1 px-4 pt-1 pb-0.5">
-                    {livePRs.map((prType) => (
-                      <PrBadge
-                        key={prType}
-                        data-testid="live-pr-badge"
-                        label={`PR · ${PERSONAL_RECORD_LABELS[prType]}`}
-                      />
-                    ))}
-                  </div>
-                ) : null}
                 <div
                   data-testid={`set-row-${index}-${setIndex}`}
                   data-completed={set.isCompleted ? 'true' : 'false'}
@@ -972,6 +966,17 @@ export function ActiveWorkoutSheet() {
                   </span>
                 </button>
                 </div>
+                {livePRs.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1 px-4 pt-0.5 pb-1">
+                    {livePRs.map((prType) => (
+                      <PrBadge
+                        key={prType}
+                        data-testid="live-pr-badge"
+                        label={`PR · ${PERSONAL_RECORD_LABELS[prType]}`}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             );
           })}
