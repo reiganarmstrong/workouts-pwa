@@ -63,7 +63,10 @@ Single container running Node 22 serving both the Hono REST/sync API and the com
 pnpm typecheck   # Type-check all workspace packages
 pnpm build       # Build shared, web PWA, and server
 pnpm test        # Run unit and PostgreSQL integration tests
+pnpm test:e2e:local   # Build, then run Playwright E2E against a throwaway Postgres container
 ```
+
+`pnpm test:e2e:local` needs Docker. It starts `postgres:16-alpine` on `127.0.0.1:55432` (override with `E2E_PG_PORT`), applies migrations, runs Playwright, and removes the container afterwards. Extra arguments go to Playwright (e.g. `pnpm test:e2e:local e2e/offline-routines.spec.ts`); set `SKIP_BUILD=1` to reuse the existing build output.
 
 ## Generating Web Push VAPID keys
 
